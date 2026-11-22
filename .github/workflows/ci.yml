@@ -2,14 +2,18 @@ name: CI Pipeline
 
 on:
   push:
-    branches: [ main, Infosys ]
+    branches: [ main, master, Infosys ]
   pull_request:
-    branches: [ main, Infosys ]
+    branches: [ main, master, Infosys ]
 
 jobs:
   backend-tests:
-    name: Backend Test Suite
+    name: Backend Test Suite & Migrations
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: .
+      SECRET_KEY: test-ci-secret-key-for-testing-only-1234567890abcdef
+      ENVIRONMENT: testing
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -27,13 +31,11 @@ jobs:
 
       - name: Run Alembic migration check
         run: |
-          cd backend
           alembic upgrade head
-          cd ..
 
       - name: Execute pytest test suite
         run: |
-          pytest -q
+          pytest -v
 
   frontend-build:
     name: Frontend Typecheck & Build

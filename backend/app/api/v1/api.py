@@ -1,6 +1,7 @@
 """API v1 master router aggregating all sub-routers."""
 
 from fastapi import APIRouter
+from backend.app.api.v1.auth import router as auth_router
 from backend.app.api.v1.inventory import router as inventory_router
 from backend.app.api.v1.categories import router as categories_router
 from backend.app.api.v1.import_export import router as import_export_router
@@ -12,6 +13,8 @@ from backend.app.api.v1.surplus import router as surplus_router
 from backend.app.api.v1.analytics import router as analytics_router
 
 api_router = APIRouter()
+# Register auth router first for authentication endpoints
+api_router.include_router(auth_router)
 # Register alerts_router before inventory_router so static paths (/inventory/expiring)
 # are matched before parameterized routes (/inventory/{id})
 api_router.include_router(alerts_router)

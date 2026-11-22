@@ -325,9 +325,12 @@ def test_schedule_pickup_fails_after_item_expiry(db_session: Session, active_lis
     data = active_listing_and_approved_claim
     claim = data["claim"]
     ngo_tenant = data["ngo_tenant"]
+    listing = data["listing"]
+    listing.available_until = datetime.now(timezone.utc) + timedelta(days=10)
+    db_session.commit()
 
-    post_expiry_date = date.today() + timedelta(days=4)
-    post_expiry_start = datetime.now(timezone.utc) + timedelta(days=4, hours=1)
+    post_expiry_date = listing.expiry_date + timedelta(days=1)
+    post_expiry_start = datetime.combine(post_expiry_date, datetime.min.time()).replace(tzinfo=timezone.utc) + timedelta(hours=10)
     post_expiry_end = post_expiry_start + timedelta(hours=2)
 
     schedule_in = PickupScheduleCreate(

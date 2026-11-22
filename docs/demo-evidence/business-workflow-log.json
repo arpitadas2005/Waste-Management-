@@ -1,0 +1,118 @@
+{
+  "step_01_intake": {
+    "item_id": "85215023-d859-4fb6-90d8-075dfc4903c0",
+    "name": "Fresh Atlantic Salmon Fillet",
+    "quantity": 25.0,
+    "unit": "kg"
+  },
+  "step_02_query": {
+    "match_count": 9,
+    "found": true
+  },
+  "step_03_expiry": {
+    "total_evaluated": 12,
+    "critical_count": 0,
+    "warning_count": 1,
+    "salmon_alert_level": "WARNING"
+  },
+  "step_04_forecast": {
+    "sku": "SKU-SALMON-1795327564",
+    "model_name": "RandomForestForecaster",
+    "predicted_7d_demand": 72.0,
+    "daily_forecasts": [
+      {
+        "date": "2026-11-23",
+        "predicted_sales": 9.0,
+        "lower_bound_80": 7.2,
+        "upper_bound_80": 11.25
+      },
+      {
+        "date": "2026-11-24",
+        "predicted_sales": 9.0,
+        "lower_bound_80": 7.2,
+        "upper_bound_80": 11.25
+      },
+      {
+        "date": "2026-11-25",
+        "predicted_sales": 9.0,
+        "lower_bound_80": 7.2,
+        "upper_bound_80": 11.25
+      },
+      {
+        "date": "2026-11-26",
+        "predicted_sales": 9.0,
+        "lower_bound_80": 7.2,
+        "upper_bound_80": 11.25
+      },
+      {
+        "date": "2026-11-27",
+        "predicted_sales": 9.0,
+        "lower_bound_80": 7.2,
+        "upper_bound_80": 11.25
+      },
+      {
+        "date": "2026-11-28",
+        "predicted_sales": 13.5,
+        "lower_bound_80": 10.8,
+        "upper_bound_80": 16.88
+      },
+      {
+        "date": "2026-11-29",
+        "predicted_sales": 13.5,
+        "lower_bound_80": 10.8,
+        "upper_bound_80": 16.88
+      }
+    ]
+  },
+  "step_05_waste_risk": {
+    "risk_tier": "CRITICAL",
+    "recommended_action": "DISPATCH_DONATION_OR_DEEP_MARKDOWN",
+    "expected_surplus": 7.0,
+    "value_at_risk": 101.5
+  },
+  "step_06_surplus_listing": {
+    "listing_id": "91d94e22-8cac-43b4-aba8-7a2d3fa06c37",
+    "title": "Fresh Atlantic Salmon - Surplus Redistribution",
+    "quantity": 20.0,
+    "unit": "kg",
+    "status": "AVAILABLE"
+  },
+  "step_07_listing_status": {
+    "status": "AVAILABLE",
+    "remaining": 20.0
+  },
+  "step_08_ngo_matches": {
+    "total_matches": 1,
+    "top_ngo_name": "Community Food Bank",
+    "compatibility_score": 95.5,
+    "cold_chain_compatible": true,
+    "match_reasons": [
+      "Equipped with verified refrigeration/cold-storage",
+      "Accepts all food categories (including Seafood & Fish)",
+      "Readily absorbs 20.0 units (under 25% of 1000 max capacity)",
+      "Distance unverified (coordinates not configured)",
+      "High urgency (\u226448 hours to expiry)",
+      "Verified community recipient bonus (+5.0 pts)"
+    ]
+  },
+  "step_09_claim_submit": {
+    "claim_id": "19d24712-8d7b-4af5-802e-cc3d26f6b216",
+    "claimed_quantity": 15.0,
+    "status": "REQUESTED",
+    "ngo_name": "Community Food Bank"
+  },
+  "step_10_claim_review": {
+    "status": "APPROVED"
+  },
+  "step_11_logistics_handover": {
+    "status": "COMPLETED"
+  },
+  "step_12_analytics_verification": {
+    "stock_remaining": 10.0,
+    "ledger_transaction_id": "573206fa-fa73-47df-8466-1a11e3e41fbf",
+    "total_rescued_weight_kg": 75.0,
+    "co2e_avoided_kg": 187.5,
+    "total_meals_provided": 178,
+    "total_value_rescued": 1087.5
+  }
+}

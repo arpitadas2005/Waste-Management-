@@ -4,13 +4,17 @@
  */
 
 import {
+  AuthMeResponseData,
   BusinessDashboardSummary,
   CategorySummary,
   CsvImportResponse,
   ExpiryAlertHistory,
   ExpiryEvaluationResponse,
+  ForecastSummaryResponse,
   InventoryItem,
   InventoryItemCreatePayload,
+  LoginResponseData,
+  ModelHealthResponse,
   NgoDashboardSummary,
   NgoMatchRecommendation,
   NgoProfile,
@@ -20,6 +24,8 @@ import {
   PickupScheduleReschedulePayload,
   PosIntegration,
   PosSyncResponse,
+  SKUForecastResponse,
+  SmartReorderItemResponse,
   StockAdjustmentPayload,
   StockTransaction,
   SuccessEnvelope,
@@ -32,6 +38,7 @@ import {
   SustainabilityMetrics,
   TenantAlertConfig,
   TimeSeriesResponse,
+  WasteRiskAlertResponse,
 } from '../types';
 
 const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
@@ -632,5 +639,118 @@ export const api = {
       throw new Error(`CSV export failed: ${res.statusText}`);
     }
     return await res.blob();
+  },
+
+  // ---------------------------------------------------------------------------
+  // Authentication Endpoints
+  // ---------------------------------------------------------------------------
+
+  async login(email: string, password: string): Promise<LoginResponseData> {
+    const res = await fetch(`${API_BASE}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const json: SuccessEnvelope<LoginResponseData> = await handleResponse(res);
+    if (json.data?.access_token) {
+      setStoredToken(json.data.access_token);
+      if (json.data.user?.id) localStorage.setItem('test_user_id', json.data.user.id);
+      if (json.data.user?.tenant_id) localStorage.setItem('test_tenant_id', json.data.user.tenant_id);
+    }
+    return json.data;
+  },
+
+  async register(payload: {
+    email: string;
+    password: string;
+    full_name: string;
+    role?: string;
+    tenant_name?: string;
+    business_type?: string;
+  }): Promise<LoginResponseData> {
+    const res = await fetch(`${API_BASE}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json: SuccessEnvelope<LoginResponseData> = await handleResponse(res);
+    if (json.data?.access_token) {
+      setStoredToken(json.data.access_token);
+      if (json.data.user?.id) localStorage.setItem('test_user_id', json.data.user.id);
+      if (json.data.user?.tenant_id) localStorage.setItem('test_tenant_id', json.data.user.tenant_id);
+    }
+    return json.data;
+  },
+
+  async getMe(): Promise<AuthMeResponseData> {
+    const res = await fetch(`${API_BASE}/auth/me`, {
+      headers: getAuthHeaders(),
+    });
+    const json: SuccessEnvelope<AuthMeResponseData> = await handleResponse(res);
+    return json.data;
+  },
+
+  // ---------------------------------------------------------------------------
+  // ML Demand Forecasting & Waste Risk Endpoints
+  // ---------------------------------------------------------------------------
+
+  async getForecastModelHealth(): Promise<ModelHealthResponse> {
+    const res = await fetch(`${API_BASE}/forecasts/health`, {
+      headers: getAuthHeaders(),
+    });
+    return await handleResponse(res);
+  },
+
+  async getSkuForecast(sku: string, horizonDays: number = 7): Promise<SKUForecastResponse> {
+    const res = await fetch(`${API_BASE}/forecasts/sku/${encodeURIComponent(sku)}?horizon_days=${horizonDays}`, {
+      headers: getAuthHeaders(),
+    });
+    return await handleResponse(res);
+  },
+
+  async getTenantForecastSummary(): Promise<ForecastSummaryResponse> {
+    const res = await fetch(`${API_BASE}/forecasts/summary`, {
+      headers: getAuthHeaders(),
+    });
+    return await handleResponse(res);
+  },
+
+  async evaluateWasteRisk(payload: {
+    item_id?: string;
+    sku?: string;
+    product_name?: string;
+    current_stock: number;
+    days_to_expiry: number;
+    unit_cost: number;
+    unit?: string;
+  }): Promise<WasteRiskAlertResponse> {
+    const res = await fetch(`${API_BASE}/waste-risk/evaluate`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+    return await handleResponse(res);
+  },
+
+  async getWasteRiskAlerts(minTier: string = 'HIGH'): Promise<WasteRiskAlertResponse[]> {
+    const res = await fetch(`${API_BASE}/waste-risk/alerts?min_tier=${minTier}`, {
+      headers: getAuthHeaders(),
+    });
+    return await handleResponse(res);
+  },
+
+  async getSmartReorders(): Promise<SmartReorderItemResponse[]> {
+    const res = await fetch(`${API_BASE}/waste-risk/reorders`, {
+      headers: getAuthHeaders(),
+    });
+    return await handleResponse(res);
+  },
+
+  async batchEvaluateWasteRisk(): Promise<{ message: string; data: any }> {
+    const res = await fetch(`${API_BASE}/waste-risk/batch-evaluate`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+    });
+    return await handleResponse(res);
   },
 };

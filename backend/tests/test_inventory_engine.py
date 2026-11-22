@@ -12,7 +12,7 @@ Covers:
 9. Persistence after application restart or a new database read.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,6 +30,7 @@ from backend.app.models.user import User
 # ---------------------------------------------------------------------------
 def test_successful_item_creation_and_retrieval(client: TestClient, token_a_owner: str):
     """Verify creating a valid inventory item, checking status 201, and retrieving it."""
+    today_utc = datetime.now(timezone.utc).date()
     payload = {
         "name": "Organic Whole Milk 1L",
         "category_id": "cat_dairy_eggs",
@@ -39,8 +40,8 @@ def test_successful_item_creation_and_retrieval(client: TestClient, token_a_owne
         "unit": "liters",
         "cost_per_unit": 1.25,
         "selling_price": 2.50,
-        "purchase_date": str(date.today()),
-        "expiry_date": str(date.today() + timedelta(days=6)),
+        "purchase_date": str(today_utc),
+        "expiry_date": str(today_utc + timedelta(days=6)),
         "batch_number": "LOT-2026-A",
         "storage_requirement": "REFRIGERATED",
         "storage_location": "Chiller 1-A",

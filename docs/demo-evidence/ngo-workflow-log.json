@@ -1,0 +1,98 @@
+{
+  "browse_listings": {
+    "count": 7
+  },
+  "filter_refrigerated": {
+    "count": 7
+  },
+  "notifications": {
+    "count": 20
+  },
+  "ngo_summary": {
+    "tenant_id": "tenant_food_bank_03",
+    "organization_name": "Community Food Bank",
+    "organization_type": "FOOD_BANK",
+    "is_verified": true,
+    "service_radius_km": 25.0,
+    "accepted_categories": [
+      "ALL",
+      "Seafood & Fish",
+      "Dairy & Eggs",
+      "Fresh Meat & Poultry",
+      "Fresh Bakery & Pastries",
+      "Leafy Greens & Soft Produce",
+      "Prepared & Cooked Meals"
+    ],
+    "storage_facilities": [
+      "AMBIENT",
+      "REFRIGERATED",
+      "FROZEN"
+    ],
+    "eligible_surplus_listings_count": 1,
+    "pending_claims_count": 0,
+    "accepted_claims_count": 0,
+    "upcoming_pickups_count": 0,
+    "completed_collections_count": 5,
+    "total_food_rescued_kg": 75.0,
+    "total_food_rescued_units": 0.0,
+    "meals_provided": 178,
+    "value_received": 1087.5,
+    "recent_claims": [
+      {
+        "claim_id": "19d24712-8d7b-4af5-802e-cc3d26f6b216",
+        "listing_id": "91d94e22-8cac-43b4-aba8-7a2d3fa06c37",
+        "listing_title": "Fresh Atlantic Salmon - Surplus Redistribution",
+        "quantity": 15.0,
+        "unit": "kg",
+        "status": "COMPLETED",
+        "donor_tenant_id": "tenant_green_grocer_01",
+        "pickup_time": "2026-11-22T16:06:04.836918",
+        "created_at": "2026-11-22T06:06:04.788832"
+      },
+      {
+        "claim_id": "93baaecc-680a-4dd4-8961-e31c68d4d73d",
+        "listing_id": "89fbd3bf-8950-43bb-b322-d7180ad8c82c",
+        "listing_title": "Fresh Atlantic Salmon - Surplus Redistribution",
+        "quantity": 15.0,
+        "unit": "kg",
+        "status": "COMPLETED",
+        "donor_tenant_id": "tenant_green_grocer_01",
+        "pickup_time": "2026-10-28T04:43:05.522970",
+        "created_at": "2026-10-27T18:43:05.493798"
+      },
+      {
+        "claim_id": "69a91fd6-2cc6-4feb-9a46-9b824a5957a0",
+        "listing_id": "7a347205-a050-4eb4-b9be-7876575c8ee3",
+        "listing_title": "Fresh Atlantic Salmon - Surplus Redistribution",
+        "quantity": 15.0,
+        "unit": "kg",
+        "status": "COMPLETED",
+        "donor_tenant_id": "tenant_green_grocer_01",
+        "pickup_time": "2026-10-28T04:32:46.174868",
+        "created_at": "2026-10-27T18:32:46.126943"
+      },
+      {
+        "claim_id": "482f9e33-716b-49a0-8aa4-ace0b6364f11",
+        "listing_id": "6f785510-579d-487c-81b6-14f871189366",
+        "listing_title": "Fresh Atlantic Salmon - Surplus Redistribution",
+        "quantity": 15.0,
+        "unit": "kg",
+        "status": "COMPLETED",
+        "donor_tenant_id": "tenant_green_grocer_01",
+        "pickup_time": "2026-10-28T04:32:21.443070",
+        "created_at": "2026-10-27T18:32:21.412059"
+      },
+      {
+        "claim_id": "b4bb4176-dcc1-4b0d-a0f8-860f261027b0",
+        "listing_id": "59baf36f-5fb2-45da-88a6-6613b0bf86a5",
+        "listing_title": "Fresh Atlantic Salmon - Surplus Redistribution",
+        "quantity": 15.0,
+        "unit": "kg",
+        "status": "COMPLETED",
+        "donor_tenant_id": "tenant_green_grocer_01",
+        "pickup_time": "2026-10-28T04:31:32.395083",
+        "created_at": "2026-10-27T18:31:32.352155"
+      }
+    ]
+  }
+}

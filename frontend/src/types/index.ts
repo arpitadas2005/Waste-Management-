@@ -556,3 +556,124 @@ export interface TimeSeriesResponse {
   points: TimeSeriesPoint[];
 }
 
+// -----------------------------------------------------------------------------
+// Authentication & User Types
+// -----------------------------------------------------------------------------
+
+export interface UserSummary {
+  id: string;
+  tenant_id?: string | null;
+  email: string;
+  full_name: string;
+  role: string;
+  created_at?: string;
+}
+
+export interface TenantSummary {
+  id: string;
+  name: string;
+  slug: string;
+  business_type: string;
+  timezone: string;
+  currency: string;
+}
+
+export interface LoginResponseData {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: UserSummary;
+}
+
+export interface AuthMeResponseData {
+  user: UserSummary;
+  tenant?: TenantSummary | null;
+}
+
+// -----------------------------------------------------------------------------
+// ML Forecasting & Waste Risk Types
+// -----------------------------------------------------------------------------
+
+export interface DailyForecastItem {
+  date: string;
+  predicted_sales: number;
+  lower_bound_80: number;
+  upper_bound_80: number;
+}
+
+export interface SKUForecastResponse {
+  sku: string;
+  tenant_id: string;
+  product_name: string;
+  unit: string;
+  horizon_days: number;
+  daily_forecasts: DailyForecastItem[];
+  predicted_7d_demand: number;
+  model_name: string;
+  model_version: string;
+  generated_at: string;
+}
+
+export interface ForecastSummaryItem {
+  sku: string;
+  product_name: string;
+  unit: string;
+  current_stock: number;
+  predicted_7d_demand: number;
+  daily_average: number;
+}
+
+export interface ForecastSummaryResponse {
+  tenant_id: string;
+  total_skus_tracked: number;
+  total_predicted_7d_volume: number;
+  forecasts: ForecastSummaryItem[];
+  generated_at: string;
+}
+
+export interface WasteRiskAlertResponse {
+  item_id: string;
+  sku?: string;
+  product_name: string;
+  unit: string;
+  current_stock: number;
+  days_to_expiry: number;
+  predicted_demand_to_expiry: number;
+  expected_surplus: number;
+  surplus_ratio: number;
+  value_at_risk: number;
+  risk_tier: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  recommended_action: string;
+  expiry_date?: string;
+  model_name?: string;
+}
+
+export interface SmartReorderItemResponse {
+  item_id: string;
+  sku?: string;
+  product_name: string;
+  unit: string;
+  current_stock: number;
+  predicted_daily_demand: number;
+  reorder_point: number;
+  recommended_quantity: number;
+  lead_time_days: number;
+  safety_stock: number;
+  is_blocked_by_expiry_risk: boolean;
+  status: string;
+  reason: string;
+}
+
+export interface ModelHealthResponse {
+  status: string;
+  is_using_fallback: boolean;
+  models: {
+    model_1d_loaded: boolean;
+    model_1d_path?: string;
+    model_7d_loaded: boolean;
+    model_7d_path?: string;
+  };
+  reference_skus_cached: number;
+  checked_at: string;
+}
+

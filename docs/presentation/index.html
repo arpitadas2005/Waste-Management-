@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI-Powered Food Waste Management Platform — Capstone Defense</title>
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --primary-light: #3b82f6;
+      --accent: #10b981;
+      --accent-dark: #059669;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #0b1120;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    #presentation-container {
+      width: 90vw;
+      max-width: 1200px;
+      height: 85vh;
+      max-height: 750px;
+      background: var(--card-bg);
+      border-radius: 16px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .progress-bar-container {
+      width: 100%;
+      height: 6px;
+      background: #e2e8f0;
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary-light), var(--accent));
+      width: 10%;
+      transition: width 0.3s ease;
+    }
+
+    .slide {
+      flex: 1;
+      padding: 48px 64px;
+      display: none;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    .slide.active {
+      display: flex;
+      animation: fadeIn 0.3s ease-in-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .slide-badge {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 4px 12px;
+      background: #eff6ff;
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      border-radius: 9999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-size: 2.2rem;
+      color: var(--primary);
+      margin-bottom: 8px;
+      line-height: 1.2;
+    }
+
+    h2 {
+      font-size: 1.4rem;
+      color: var(--text-muted);
+      font-weight: 500;
+      margin-bottom: 24px;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      color: var(--text);
+      margin: 16px 0 8px 0;
+    }
+
+    p {
+      font-size: 1.05rem;
+      line-height: 1.6;
+      color: #334155;
+      margin-bottom: 16px;
+    }
+
+    ul {
+      margin-left: 24px;
+      margin-bottom: 16px;
+    }
+
+    li {
+      font-size: 1.05rem;
+      line-height: 1.6;
+      color: #334155;
+      margin-bottom: 8px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin: 16px 0;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 16px;
+      margin: 16px 0;
+    }
+
+    .card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+
+    .card.highlight {
+      border-color: #93c5fd;
+      background: #f0f7ff;
+    }
+
+    .stat-number {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .stat-label {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0;
+      font-size: 0.95rem;
+    }
+
+    th, td {
+      padding: 10px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: #f1f5f9;
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .badge-success {
+      background: #dcfce7;
+      color: #166534;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .code-box {
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      padding: 14px 18px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      overflow-x: auto;
+      line-height: 1.5;
+      margin: 12px 0;
+    }
+
+    /* Controls Footer */
+    .controls-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 32px;
+      background: #f8fafc;
+      border-top: 1px solid var(--border);
+    }
+
+    .nav-btn {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 8px 18px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .nav-btn:hover {
+      background: var(--primary-light);
+    }
+
+    .nav-btn:disabled {
+      background: #cbd5e1;
+      cursor: not-allowed;
+    }
+
+    .slide-indicator {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="presentation-container">
+    <div class="progress-bar-container">
+      <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <!-- Slide 1: Title -->
+    <div class="slide active">
+      <span class="slide-badge">Academic Capstone Defense • October 2026</span>
+      <h1 style="font-size: 2.5rem; margin-top: 20px;">AI-Powered Food Waste Management Platform</h1>
+      <h2>Surplus Identification & Redistribution Optimization</h2>
+      <p style="font-size: 1.15rem; color: #475569; margin-bottom: 28px;">
+        An enterprise full-stack system integrating batch-level FEFO expiry monitoring, multi-horizon demand forecasting, explainable NGO matching, and verified ESG sustainability analytics.
+      </p>
+      <div class="grid-3" style="margin-top: 20px;">
+        <div class="card highlight">
+          <div class="stat-number">168 / 168</div>
+          <div class="stat-label">Automated Tests Passing</div>
+        </div>
+        <div class="card highlight">
+          <div class="stat-number">15.05%</div>
+          <div class="stat-label">1-Day Test WAPE (RF Champion)</div>
+        </div>
+        <div class="card highlight">
+          <div class="stat-number">0.03 ms</div>
+          <div class="stat-label">Mean ML Inference Latency</div>
+        </div>
+      </div>
+      <div style="margin-top: auto; color: var(--text-muted); font-size: 0.9rem;">
+        Stack: Python 3.11 • FastAPI • React 18 • TypeScript • Scikit-Learn • SQLAlchemy 2.0 • Alembic
+      </div>
+    </div>
+
+    <!-- Slide 2: Problem Statement -->
+    <div class="slide">
+      <span class="slide-badge">Context & Motivation</span>
+      <h1>The Retail Food Waste Challenge</h1>
+      <h2>The Gap Between Commercial Inventory & Community Redistribution</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="color: var(--danger);">Commercial Grocery Pain Points</h3>
+          <ul>
+            <li><strong>Batch-Level Blind Spots</strong>: Static POS systems track overall counts but lack granular lot expiration dates and FEFO picking.</li>
+            <li><strong>Reactive Markdowns</strong>: Items are identified only hours before spoilage, preventing organized redistribution.</li>
+            <li><strong>Compounding Replenishment</strong>: Standard algorithms blindly reorder items that already hold critical spoilage risk on shelves.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 style="color: var(--primary);">Social & Environmental Cost</h3>
+          <ul>
+            <li><strong>8–10% of Global GHG Emissions</strong> stem directly from uneaten food waste rotting in landfills.</li>
+            <li><strong>Logistical Friction</strong>: Donating surplus food is historically hindered by phone coordination and cold-chain compliance doubts.</li>
+            <li><strong>Economic Toll</strong>: Millions in commercial inventory write-offs while local food relief banks face persistent shortages.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 3: Objectives & Scope -->
+    <div class="slide">
+      <span class="slide-badge">Project Scope</span>
+      <h1>Project Objectives & Technical Scope</h1>
+      <h2>Transforming Waste Mitigation from Reactive to Predictive</h2>
+      <div class="grid-2">
+        <div class="card highlight">
+          <h3>Core Technical Deliverables</h3>
+          <ul>
+            <li><strong>Batch Lot Inventory & FEFO Engine</strong>: Full lot tracking, shelf-life monitoring, and double-entry transaction ledgers.</li>
+            <li><strong>AI Demand Forecasting</strong>: Zero-lookahead feature extraction and multi-horizon models (1d ahead and 7d cumulative).</li>
+            <li><strong>Predictive Waste-Risk Scoring</strong>: Algorithmic calculation of Expected Surplus (kg) and Value-at-Risk ($).</li>
+          </ul>
+        </div>
+        <div class="card highlight">
+          <h3>Redistribution & Analytics Deliverables</h3>
+          <ul>
+            <li><strong>Smart Replenishment Suppression</strong>: Automated blocking of replenishment orders on items with high spoilage risk.</li>
+            <li><strong>Explainable NGO Marketplace</strong>: Multi-factor matching based on cold storage safety, Haversine proximity, and urgency.</li>
+            <li><strong>Verified ESG Impact Engine</strong>: EPA WARM v15 carbon avoidance ($2.5\text{ kg } CO_2e/\text{kg}$) and Feeding America meal metrics.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 4: System Architecture -->
+    <div class="slide">
+      <span class="slide-badge">System Architecture</span>
+      <h1>Full-Stack System Architecture</h1>
+      <h2>Decoupled, Multi-Tenant, Cloud-Ready Architecture</h2>
+      <div class="code-box">
+┌────────────────────────────────────────────────────────────────────────┐
+│                      React 18 / TypeScript SPA                         │
+│  [Store Manager Portal]     [Surplus Marketplace]     [ESG Analytics]  │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │ HTTPS / REST (JWT Bearer Token)
+                                    ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                         FastAPI REST Backend                           │
+│  • Inventory & FEFO Service          • ML Inference & Waste-Risk Engine│
+│  • Surplus & Logistics Service       • Explainable Matching Engine     │
+└───────────────────┬────────────────────────────────┬───────────────────┘
+                    │                                │
+                    ▼                                ▼
+┌───────────────────────────────────────┐ ┌──────────────────────────────┐
+│          Relational Database          │ │     Trained ML Artifacts     │
+│   SQLite (Dev) / PostgreSQL (Prod)    │ │   data/models/*.joblib       │
+└───────────────────────────────────────┘ └──────────────────────────────┘
+      </div>
+      <p style="font-size: 0.95rem; color: var(--text-muted);">
+        Features uniform JSON error envelopes, request-ID tracing (<code>X-Request-ID</code>), and horizontal BOLA/IDOR isolation.
+      </p>
+    </div>
+
+    <!-- Slide 5: Core Inventory & Expiry -->
+    <div class="slide">
+      <span class="slide-badge">Inventory Engine</span>
+      <h1>Core Inventory & FEFO Expiry Tracking</h1>
+      <h2>Batch Lot Precision & Immutable Double-Entry Ledger</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Double-Entry Accounting Ledger</h3>
+          <p>Every stock addition, adjustment, or donation records an immutable transaction in <code>inventory_transactions</code> with before/after balances:</p>
+          <div class="code-box" style="font-size: 0.8rem;">
+STOCK_IN (+50kg) ──> Before: 0kg, After: 50kg
+DONATION_DISPATCH (-30kg) ──> Before: 50kg, After: 20kg
+          </div>
+        </div>
+        <div class="card">
+          <h3>FEFO Expiry Categorization</h3>
+          <ul>
+            <li><strong>Imminent Danger (&le; 3 Days)</strong>: High-priority alerts requiring immediate commercial markdown or surplus donation.</li>
+            <li><strong>Warning Window (&le; 7 Days)</strong>: Monitoring alert for replenishment planning.</li>
+            <li><strong>Bulk CSV Ingestion</strong>: Header mapping, unit normalization (<code>lbs</code> &rarr; <code>kg</code>), and transactional validation.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 6: AI Demand Forecasting -->
+    <div class="slide">
+      <span class="slide-badge">Machine Learning</span>
+      <h1>AI Demand Forecasting & Predictive Risk</h1>
+      <h2>Zero-Lookahead Temporal Modeling & Smart Replenishment</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Prediction Horizon</th>
+            <th>Champion Model</th>
+            <th>Test WAPE</th>
+            <th>Test MASE</th>
+            <th>Baseline Comparison</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1-Day Ahead</strong></td>
+            <td><strong>Random Forest Regressor</strong></td>
+            <td><strong>15.05%</strong></td>
+            <td><strong>0.698</strong></td>
+            <td>40.0% relative error reduction vs Seasonal Naive (25.09%)</td>
+          </tr>
+          <tr>
+            <td><strong>7-Day Cumulative</strong></td>
+            <td><strong>Ridge Regressor</strong></td>
+            <td><strong>7.03%</strong></td>
+            <td><strong>0.712</strong></td>
+            <td>43.5% error reduction vs Seasonal Naive (12.45%)</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="card highlight" style="margin-top: 12px;">
+        <h3>Expiry Risk Suppression Guard</h3>
+        <p style="margin: 0;">
+          Items categorized with <code>HIGH</code> or <code>CRITICAL</code> waste risk automatically set recommended replenishment order quantity to <strong>0.0 kg</strong>, eliminating the compound replenishment error.
+        </p>
+      </div>
+    </div>
+
+    <!-- Slide 7: Surplus Marketplace -->
+    <div class="slide">
+      <span class="slide-badge">Redistribution</span>
+      <h1>Surplus Marketplace & NGO Matching</h1>
+      <h2>Explainable Multi-Factor Allocation Algorithm</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Explainable Matching Factors</h3>
+          <ul>
+            <li><strong>Cold-Chain Safety Gate (Mandatory)</strong>: Filters out non-profits lacking refrigerated storage for dairy, meat, or prepared items.</li>
+            <li><strong>Haversine Proximity Score</strong>: True spherical distance calculation using donor/recipient GPS coordinates.</li>
+            <li><strong>Category Match Score</strong>: Overlap with NGO accepted categories.</li>
+            <li><strong>Urgency & Verification Boosts</strong>: Priority for imminent expiry and accredited 501(c)(3) entities.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Anti-Oversubscription Protection</h3>
+          <p>
+            Maintains distinct <code>total_quantity</code>, <code>available_quantity</code>, and <code>reserved_quantity</code>. Concurrent claims are atomically evaluated; claims exceeding available stock are rejected with zero over-allocation.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 8: Handover & ESG Analytics -->
+    <div class="slide">
+      <span class="slide-badge">Logistics & Impact</span>
+      <h1>Logistics Handover & Sustainability</h1>
+      <h2>Closed-Loop Logistics & Verified ESG Impact Metrics</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Logistics Milestone Progression</h3>
+          <div class="code-box" style="font-size: 0.8rem;">
+SUBMITTED ──> APPROVED ──> SCHEDULED ──>
+READY_FOR_COLLECTION ──> COLLECTED ──> COMPLETED
+          </div>
+          <p style="font-size: 0.9rem;">
+            Food Safety Gate strictly validates that <code>pickup_end_time &le; item_expiry_date</code>.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Verified ESG Impact Standards</h3>
+          <ul>
+            <li><strong>EPA WARM v15</strong>: $2.5\text{ kg } CO_2e\text{ avoided per kg food rescued}$.</li>
+            <li><strong>Feeding America</strong>: $0.42\text{ kg food per meal served}$.</li>
+            <li><strong>Equivalents</strong>: Annual tree absorption & vehicle miles.</li>
+            <li><strong>CWE-1236 Defense</strong>: CSV export sanitizes formulas starting with <code>=,+,-,@</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 9: Testing & Security -->
+    <div class="slide">
+      <span class="slide-badge">Verification & Security</span>
+      <h1>Quality Assurance & Security Validation</h1>
+      <h2>Rigorous Empirical Testing Across 18 Test Suites</h2>
+      <div class="grid-3">
+        <div class="card highlight">
+          <div class="stat-number">168 / 168</div>
+          <div class="stat-label">Tests Passed (100%)</div>
+        </div>
+        <div class="card highlight">
+          <div class="stat-number">3.66s</div>
+          <div class="stat-label">Frontend Production Build</div>
+        </div>
+        <div class="card highlight">
+          <div class="stat-number">0 Errors</div>
+          <div class="stat-label">TypeScript / Lint Failures</div>
+        </div>
+      </div>
+      <div class="card" style="margin-top: 14px;">
+        <h3>Security Hardening Highlights</h3>
+        <ul>
+          <li><strong>BOLA/IDOR Defense</strong>: Cross-tenant resource queries return <code>404 Not Found</code> without data leakage.</li>
+          <li><strong>Role-Based Access Control</strong>: Enforces strict privileges across Donor Store Managers and Recipient NGOs.</li>
+          <li><strong>SQL Injection Immunity</strong>: Parameterized SQLAlchemy statements across 100% of queries.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Slide 10: Conclusion -->
+    <div class="slide">
+      <span class="slide-badge">Conclusion & Roadmap</span>
+      <h1>Conclusion & Future Enhancements</h1>
+      <h2>Delivered Outcomes & Academic Defense Summary</h2>
+      <div class="grid-2">
+        <div class="card highlight">
+          <h3 style="color: var(--accent-dark);">Delivered Accomplishments</h3>
+          <ul>
+            <li>Operational full-stack platform eliminating food loss.</li>
+            <li>Zero-leakage ML pipeline with 40% error reduction over baselines.</li>
+            <li>Full auditability with double-entry accounting and verified EPA WARM ESG reporting.</li>
+            <li>168/168 tests passing; synchronized to GitHub release candidate <code>v1.0.0-rc1</code>.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 style="color: var(--primary);">Future Roadmap</h3>
+          <ul>
+            <li>Multi-node PostgreSQL cloud clustering with distributed Redis rate limiting.</li>
+            <li>Real-time WebSocket / WebPush notification delivery.</li>
+            <li>Multi-stop vehicle route optimization for volunteer pickup fleets.</li>
+            <li>Dockside mobile barcode / QR code scanning check-in.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Navigation Controls -->
+    <div class="controls-footer">
+      <button class="nav-btn" id="prevBtn" onclick="prevSlide()">← Previous</button>
+      <div class="slide-indicator" id="slideIndicator">Slide 1 of 10</div>
+      <button class="nav-btn" id="nextBtn" onclick="nextSlide()">Next →</button>
+    </div>
+  </div>
+
+  <script>
+    let currentSlide = 0;
+    const slides = document.querySelectorAll('.slide');
+    const totalSlides = slides.length;
+    const progressBar = document.getElementById('progressBar');
+    const slideIndicator = document.getElementById('slideIndicator');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+
+    function updateSlide() {
+      slides.forEach((slide, idx) => {
+        slide.classList.toggle('active', idx === currentSlide);
+      });
+      progressBar.style.width = `${((currentSlide + 1) / totalSlides) * 100}%`;
+      slideIndicator.innerText = `Slide ${currentSlide + 1} of ${totalSlides}`;
+      prevBtn.disabled = currentSlide === 0;
+      nextBtn.disabled = currentSlide === totalSlides - 1;
+    }
+
+    function nextSlide() {
+      if (currentSlide < totalSlides - 1) {
+        currentSlide++;
+        updateSlide();
+      }
+    }
+
+    function prevSlide() {
+      if (currentSlide > 0) {
+        currentSlide--;
+        updateSlide();
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        nextSlide();
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        prevSlide();
+      } else if (e.key === 'f' || e.key === 'F') {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+    });
+
+    updateSlide();
+  </script>
+</body>
+</html>

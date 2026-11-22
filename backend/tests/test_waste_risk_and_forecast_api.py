@@ -11,7 +11,7 @@ Validates:
 - Strict tenant isolation and cross-tenant authorization guardrails.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import zoneinfo
 import numpy as np
 import pytest
@@ -242,18 +242,18 @@ def test_smart_reorder_blocked_when_item_at_expiry_risk(db_session: Session, aut
     tenant = auth_tenant_and_user["tenant"]
     cat = auth_tenant_and_user["category"]
 
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     item = InventoryItem(
         id="item-expiring-surplus",
         tenant_id=tenant.id,
         category_id=cat.id,
         name="Fresh Cream",
         sku="DAI-CRM-01",
-        current_quantity=40.0,  # Large quantity expiring in 2 days
+        current_quantity=50.0,  # Large quantity expiring tomorrow
         unit="liters",
         cost_per_unit=2.5,
         purchase_date=today - timedelta(days=5),
-        expiry_date=today + timedelta(days=2),
+        expiry_date=today + timedelta(days=1),
     )
     db_session.add(item)
     db_session.commit()

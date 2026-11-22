@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ActiveTab, Navigation } from './components/Navigation';
 import { DashboardView } from './components/DashboardView';
 import { InventoryListView } from './components/InventoryListView';
+import { ForecastWasteRiskView } from './components/ForecastWasteRiskView';
 import { BarcodeScanner } from './components/BarcodeScanner';
 import { ExpiryAlertsView } from './components/ExpiryAlertsView';
 import { CsvImportView } from './components/CsvImportView';
@@ -9,12 +10,17 @@ import { PosIntegrationsView } from './components/PosIntegrationsView';
 import { SurplusView } from './components/SurplusView';
 import { ItemFormModal } from './components/ItemFormModal';
 import { ItemDetailsModal } from './components/ItemDetailsModal';
-import { InventoryItem } from './types';
-import { setStoredToken } from './services/api';
+import { AuthModal } from './components/AuthModal';
+import { InventoryItem, UserSummary } from './types';
+import { api, getStoredToken, setStoredToken } from './services/api';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [tenantSlug, setTenantSlug] = useState<string>('green-grocer-downtown');
+
+  // Authentication State
+  const [currentUser, setCurrentUser] = useState<UserSummary | null>(null);
+  const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
 
   // Modals
   const [showItemForm, setShowItemForm] = useState<boolean>(false);
@@ -24,19 +30,41 @@ export const App: React.FC = () => {
   // Key to force refresh of screens when data mutates
   const [refreshKey, setRefreshKey] = useState<number>(0);
 
-  // Update tenant headers when switcher changes
+  // Auto-authenticate default demo credentials on tenant switch
   useEffect(() => {
-    if (tenantSlug === 'green-grocer-downtown') {
-      localStorage.setItem('test_tenant_id', 'tenant_a_green_grocer');
-      localStorage.setItem('test_user_id', 'user_a_owner');
-    } else if (tenantSlug === 'artisan-bakery-uptown') {
-      localStorage.setItem('test_tenant_id', 'tenant_b_artisan_bakery');
-      localStorage.setItem('test_user_id', 'user_b_owner');
+    let demoEmail = 'green.grocer@example.com';
+    let tenantId = 'tenant_green_grocer_01';
+    let userId = 'user_green_grocer_manager';
+
+    if (tenantSlug === 'artisan-bakery-uptown') {
+      demoEmail = 'artisan.bakery@example.com';
+      tenantId = 'tenant_artisan_bakery_02';
+      userId = 'user_artisan_bakery_owner';
     } else if (tenantSlug === 'community-food-bank') {
-      localStorage.setItem('test_tenant_id', 'tenant_ngo_community_pantry');
-      localStorage.setItem('test_user_id', 'user_ngo_director');
+      demoEmail = 'foodbank@example.com';
+      tenantId = 'tenant_food_bank_03';
+      userId = 'user_food_bank_ngo';
     }
-    setRefreshKey((k) => k + 1);
+
+    localStorage.setItem('test_tenant_id', tenantId);
+    localStorage.setItem('test_user_id', userId);
+
+    // Attempt real login with demo credentials
+    api
+      .login(demoEmail, 'Password123!')
+      .then((data) => {
+        setCurrentUser(data.user);
+      })
+      .catch(() => {
+        // Fallback to checking existing token
+        api
+          .getMe()
+          .then((res) => setCurrentUser(res.user))
+          .catch(() => setCurrentUser(null));
+      })
+      .finally(() => {
+        setRefreshKey((k) => k + 1);
+      });
   }, [tenantSlug]);
 
   const handleItemCreatedOrUpdated = (item: InventoryItem) => {
@@ -52,6 +80,14 @@ export const App: React.FC = () => {
     setSelectedItemForDetails(item);
   };
 
+  const handleLogout = () => {
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('test_user_id');
+    localStorage.removeItem('test_tenant_id');
+    setCurrentUser(null);
+    setRefreshKey((k) => k + 1);
+  };
+
   return (
     <div className="app-container">
       {/* Navigation Sidebar */}
@@ -60,6 +96,8 @@ export const App: React.FC = () => {
         setActiveTab={setActiveTab}
         tenantSlug={tenantSlug}
         setTenantSlug={setTenantSlug}
+        currentUser={currentUser}
+        onOpenAuthModal={() => setShowAuthModal(true)}
         onRefreshData={() => setRefreshKey((k) => k + 1)}
       />
 
@@ -101,10 +139,16 @@ export const App: React.FC = () => {
           />
         )}
 
+        {activeTab === 'forecasting' && (
+          <ForecastWasteRiskView
+            onNavigateToSurplus={() => setActiveTab('surplus')}
+          />
+        )}
+
         {activeTab === 'scanner' && (
           <div style={{ maxWidth: '600px', margin: '0 auto', width: '100%' }}>
             <BarcodeScanner
-              authToken={localStorage.getItem('auth_token') || ''}
+              authToken={getStoredToken()}
               onAdjustmentComplete={() => setRefreshKey((k) => k + 1)}
             />
           </div>
@@ -118,6 +162,19 @@ export const App: React.FC = () => {
 
         {activeTab === 'surplus' && <SurplusView />}
       </main>
+
+      {/* User Session / Login Modal */}
+      {showAuthModal && (
+        <AuthModal
+          currentUser={currentUser}
+          onClose={() => setShowAuthModal(false)}
+          onLoginSuccess={(user, token) => {
+            setCurrentUser(user);
+            setRefreshKey((k) => k + 1);
+          }}
+          onLogout={handleLogout}
+        />
+      )}
 
       {/* Item Create / Edit Modal */}
       {showItemForm && (

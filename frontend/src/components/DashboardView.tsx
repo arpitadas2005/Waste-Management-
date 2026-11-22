@@ -509,6 +509,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
 
             <button
+              onClick={() => onNavigate('forecasting')}
+              className="card"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                cursor: 'pointer',
+                textAlign: 'left',
+                border: '1px solid var(--border)',
+              }}
+            >
+              <div style={{ background: '#ede9fe', padding: '10px', borderRadius: '8px' }}>
+                <TrendingUp size={20} color="#7c3aed" />
+              </div>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>AI Forecasting & Risk</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>ML demand & smart reorders</div>
+              </div>
+            </button>
+
+            <button
               onClick={() => onNavigate('csv')}
               className="card"
               style={{

@@ -250,7 +250,7 @@ def test_sql_injection_safety(client: TestClient, db_session: Session, sec_tenan
 
 def test_food_safety_gates_and_expiry_validation(client: TestClient, db_session: Session, sec_tenants: dict):
     """Verifies that expired food cannot be listed as surplus or scheduled for collection."""
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
 
     # Already expired inventory item
     expired_item = InventoryItem(
@@ -262,7 +262,7 @@ def test_food_safety_gates_and_expiry_validation(client: TestClient, db_session:
         unit="kg",
         cost_per_unit=2.00,
         purchase_date=today - timedelta(days=10),
-        expiry_date=today - timedelta(days=1), # Expired yesterday
+        expiry_date=today - timedelta(days=2), # Strictly expired in UTC
         status=InventoryStatus.EXPIRED.value,
         is_active=True,
     )

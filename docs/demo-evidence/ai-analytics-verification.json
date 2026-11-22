@@ -1,0 +1,46 @@
+{
+  "model_loading": {
+    "models_status": {
+      "model_1d_loaded": true,
+      "model_1d_path": "data/models\\champion_1d_forecaster.joblib",
+      "model_7d_loaded": true,
+      "model_7d_path": "data/models\\champion_7d_forecaster.joblib"
+    },
+    "fallback_active": false
+  },
+  "prediction_bounds": {
+    "all_predictions_non_negative": true,
+    "sample_predictions": [
+      {
+        "date": "2026-11-23",
+        "predicted_sales": 9.0,
+        "lower_bound_80": 7.2,
+        "upper_bound_80": 11.25
+      },
+      {
+        "date": "2026-11-24",
+        "predicted_sales": 9.0,
+        "lower_bound_80": 7.2,
+        "upper_bound_80": 11.25
+      },
+      {
+        "date": "2026-11-25",
+        "predicted_sales": 9.0,
+        "lower_bound_80": 7.2,
+        "upper_bound_80": 11.25
+      }
+    ]
+  },
+  "epa_warm_v15_factor": {
+    "standard_factor": "2.5 kg CO2e / kg food",
+    "rescued_kg": 75.0,
+    "co2e_avoided_kg": 187.5,
+    "factor_verified": true
+  },
+  "feeding_america_factor": {
+    "standard_factor": "0.42 kg / meal (USDA / Feeding America standard)",
+    "rescued_kg": 75.0,
+    "meals_calculated": 178,
+    "factor_verified": true
+  }
+}

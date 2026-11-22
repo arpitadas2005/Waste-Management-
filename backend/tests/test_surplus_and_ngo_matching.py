@@ -259,7 +259,7 @@ def test_create_surplus_listing_success(db_session: Session, tenant_a: Tenant, u
 
 def test_create_surplus_listing_fails_on_expired_item(db_session: Session, tenant_a: Tenant, user_a_owner: User, donor_item: InventoryItem):
     """Food Safety Gate: Expired items cannot be listed for donation."""
-    donor_item.expiry_date = date.today() - timedelta(days=1)
+    donor_item.expiry_date = datetime.now(timezone.utc).date() - timedelta(days=2)
     db_session.commit()
 
     listing_in = SurplusListingCreate(

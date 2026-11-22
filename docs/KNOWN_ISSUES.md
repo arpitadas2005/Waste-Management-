@@ -94,6 +94,10 @@ During full-system integration and security testing, the following edge cases we
 ## 4. Maintenance & Support Contact
 
 For technical questions or operational onboarding regarding these considerations, contact the engineering team or consult the documentation in `docs/`:
+- `docs/FINAL_ACCEPTANCE_REPORT.md`
+- `docs/FINAL_HANDOVER_GUIDE.md`
+- `docs/FINAL_DEMO_SCRIPT.md`
+- `docs/FINAL_PROJECT_REPORT.md`
 - `docs/DEMO_SETUP_GUIDE.md`
 - `docs/INTEGRATION_TEST_REPORT.md`
 - `docs/SECURITY_VALIDATION_REPORT.md`

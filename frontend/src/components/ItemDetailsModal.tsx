@@ -4,14 +4,23 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Boxes,
+  Brain,
   CheckCircle2,
   Clock,
   History,
   RefreshCw,
+  Sparkles,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import { api } from '../services/api';
-import { InventoryItem, StockAdjustmentPayload, StockTransaction } from '../types';
+import {
+  InventoryItem,
+  SKUForecastResponse,
+  StockAdjustmentPayload,
+  StockTransaction,
+  WasteRiskAlertResponse,
+} from '../types';
 
 interface ItemDetailsModalProps {
   item: InventoryItem;
@@ -27,6 +36,12 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
   const [item, setItem] = useState<InventoryItem>(initialItem);
   const [transactions, setTransactions] = useState<StockTransaction[]>([]);
   const [loadingTransactions, setLoadingTransactions] = useState<boolean>(true);
+
+  // AI & Waste Risk state
+  const [forecast, setForecast] = useState<SKUForecastResponse | null>(null);
+  const [wasteRisk, setWasteRisk] = useState<WasteRiskAlertResponse | null>(null);
+  const [loadingAi, setLoadingAi] = useState<boolean>(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   // Adjustment Form States
   const [quantityDelta, setQuantityDelta] = useState<string>('5.0');
@@ -48,8 +63,35 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
     }
   };
 
+  const loadAiDiagnostics = async () => {
+    setLoadingAi(true);
+    setAiError(null);
+    try {
+      const skuVal = item.sku || item.name;
+      const [forecastRes, riskRes] = await Promise.all([
+        api.getSkuForecast(skuVal, 7).catch(() => null),
+        api.evaluateWasteRisk({
+          item_id: item.id,
+          sku: item.sku,
+          product_name: item.name,
+          current_stock: Number(item.current_quantity),
+          days_to_expiry: Math.max(0, item.days_to_expiry),
+          unit_cost: Number(item.cost_per_unit),
+          unit: item.unit,
+        }).catch(() => null),
+      ]);
+      setForecast(forecastRes);
+      setWasteRisk(riskRes);
+    } catch (err: any) {
+      setAiError(err.message || 'AI diagnostics currently unavailable');
+    } finally {
+      setLoadingAi(false);
+    }
+  };
+
   useEffect(() => {
     loadTransactions();
+    loadAiDiagnostics();
   }, [item.id]);
 
   const handleStockAdjustment = async (e: React.FormEvent) => {
@@ -139,6 +181,97 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
             <div style={{ fontSize: '0.8125rem' }}>{item.storage_location || 'General'}</div>
             <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>Batch: {item.batch_number || 'None'}</div>
           </div>
+        </div>
+
+        {/* AI Demand Forecast & Waste-Risk Intelligence Panel */}
+        <div
+          style={{
+            border: '1px solid #c7d2fe',
+            background: 'linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)',
+            borderRadius: '10px',
+            padding: '16px',
+            marginBottom: '20px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Brain size={18} color="#4f46e5" />
+              <h4 style={{ fontSize: '0.875rem', fontWeight: 700, color: '#312e81', margin: 0 }}>
+                AI Demand Forecasting & Waste Risk Intelligence
+              </h4>
+            </div>
+            {loadingAi && (
+              <span style={{ fontSize: '0.75rem', color: '#4f46e5', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <RefreshCw size={12} className="spin" /> Analyzing ML inference...
+              </span>
+            )}
+          </div>
+
+          {aiError ? (
+            <div style={{ fontSize: '0.75rem', color: 'var(--danger)', padding: '6px 10px', background: 'var(--danger-bg)', borderRadius: '6px' }}>
+              {aiError}
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+              {/* 7-Day Demand Forecast */}
+              <div style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid #e0e7ff' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: '#6366f1', textTransform: 'uppercase' }}>
+                    Predicted 7-Day Demand
+                  </span>
+                  <TrendingUp size={14} color="#4f46e5" />
+                </div>
+                <div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#1e1b4b' }}>
+                  {forecast ? `${forecast.predicted_7d_demand.toFixed(1)} ${forecast.unit}` : 'Analyzing...'}
+                </div>
+                <div style={{ fontSize: '0.6875rem', color: '#64748b', marginTop: '4px' }}>
+                  Model: {forecast?.model_name || 'Champion RF/Ridge Regressor'}
+                </div>
+              </div>
+
+              {/* Waste-Risk Tier */}
+              <div style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid #e0e7ff' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: '#6366f1', textTransform: 'uppercase' }}>
+                    Waste Risk Assessment
+                  </span>
+                  <AlertTriangle size={14} color={wasteRisk?.risk_tier === 'CRITICAL' ? '#ef4444' : '#f59e0b'} />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span
+                    className={`badge ${
+                      wasteRisk?.risk_tier === 'CRITICAL'
+                        ? 'badge-critical'
+                        : wasteRisk?.risk_tier === 'HIGH'
+                        ? 'badge-warning'
+                        : 'badge-fresh'
+                    }`}
+                    style={{ fontSize: '0.75rem', fontWeight: 700 }}
+                  >
+                    {wasteRisk?.risk_tier || 'EVALUATING'}
+                  </span>
+                  <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#475569' }}>
+                    {wasteRisk ? `${wasteRisk.expected_surplus.toFixed(1)} ${wasteRisk.unit} expected surplus` : ''}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.6875rem', color: '#64748b', marginTop: '4px' }}>
+                  Value at Risk: ${wasteRisk ? wasteRisk.value_at_risk.toFixed(2) : '0.00'}
+                </div>
+              </div>
+
+              {/* Recommended Action */}
+              <div style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid #e0e7ff', gridColumn: '1 / -1' }}>
+                <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: '#6366f1', textTransform: 'uppercase' }}>
+                  Actionable Recommendation
+                </span>
+                <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#1e293b', marginTop: '2px' }}>
+                  {wasteRisk?.recommended_action
+                    ? wasteRisk.recommended_action.replace(/_/g, ' ')
+                    : 'Maintain regular FIFO stock monitoring'}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Stock Adjustment Section */}
@@ -242,7 +375,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                         {tx.quantity_change > 0 ? `+${tx.quantity_change}` : tx.quantity_change}
                       </td>
                       <td style={{ fontSize: '0.75rem' }}>
-                        {tx.quantity_before} $\rightarrow$ <strong>{tx.quantity_after}</strong>
+                        {tx.quantity_before} → <strong>{tx.quantity_after}</strong>
                       </td>
                       <td style={{ fontSize: '0.75rem', color: 'var(--gray-700)' }}>
                         {tx.reason || '—'}

@@ -1,20 +1,26 @@
 import React from 'react';
 import {
-  LayoutDashboard,
-  Boxes,
-  QrCode,
   AlertTriangle,
-  UploadCloud,
-  Layers,
-  Building2,
-  RefreshCw,
-  HeartHandshake,
   BarChart3,
+  Boxes,
+  Brain,
+  Building2,
+  HeartHandshake,
+  KeyRound,
+  Layers,
+  LayoutDashboard,
+  QrCode,
+  RefreshCw,
+  ShieldCheck,
+  UploadCloud,
+  User,
 } from 'lucide-react';
+import { UserSummary } from '../types';
 
 export type ActiveTab =
   | 'dashboard'
   | 'inventory'
+  | 'forecasting'
   | 'scanner'
   | 'expiry'
   | 'csv'
@@ -27,6 +33,8 @@ interface NavigationProps {
   setActiveTab: (tab: ActiveTab) => void;
   tenantSlug: string;
   setTenantSlug: (slug: string) => void;
+  currentUser: UserSummary | null;
+  onOpenAuthModal: () => void;
   onRefreshData?: () => void;
 }
 
@@ -35,6 +43,8 @@ export const Navigation: React.FC<NavigationProps> = ({
   setActiveTab,
   tenantSlug,
   setTenantSlug,
+  currentUser,
+  onOpenAuthModal,
   onRefreshData,
 }) => {
   return (
@@ -72,6 +82,49 @@ export const Navigation: React.FC<NavigationProps> = ({
             </select>
           </div>
         </div>
+
+        {/* User Authentication Badge */}
+        <div style={{ marginTop: '12px' }}>
+          <button
+            onClick={onOpenAuthModal}
+            className="btn btn-secondary"
+            style={{
+              width: '100%',
+              padding: '6px 10px',
+              fontSize: '0.75rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: currentUser ? '#f0fdf4' : '#f8fafc',
+              borderColor: currentUser ? '#bbf7d0' : 'var(--border)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
+              <User size={14} color={currentUser ? '#16a34a' : 'var(--gray-500)'} />
+              <span
+                style={{
+                  fontWeight: 600,
+                  color: currentUser ? '#166534' : 'var(--gray-700)',
+                  whiteSpace: 'nowrap',
+                  textOverflow: 'ellipsis',
+                  overflow: 'hidden',
+                  maxWidth: '130px',
+                }}
+              >
+                {currentUser ? currentUser.full_name.split(' ')[0] : 'Sign In'}
+              </span>
+            </div>
+            <span
+              style={{
+                fontSize: '0.6875rem',
+                color: currentUser ? '#16a34a' : 'var(--primary)',
+                fontWeight: 600,
+              }}
+            >
+              {currentUser ? currentUser.role.slice(0, 5) : 'JWT'}
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Nav Items */}
@@ -90,6 +143,14 @@ export const Navigation: React.FC<NavigationProps> = ({
         >
           <Boxes size={18} />
           <span>Inventory Stock</span>
+        </div>
+
+        <div
+          className={`nav-item ${activeTab === 'forecasting' ? 'active' : ''}`}
+          onClick={() => setActiveTab('forecasting')}
+        >
+          <Brain size={18} color="#6366f1" />
+          <span>AI Forecasting & Risk</span>
         </div>
 
         <div
@@ -144,7 +205,7 @@ export const Navigation: React.FC<NavigationProps> = ({
       {/* Footer Info */}
       <div style={{ padding: '16px', borderTop: '1px solid var(--border)', fontSize: '0.75rem', color: 'var(--gray-500)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-          <span>Milestone 1 Verified</span>
+          <span style={{ fontWeight: 600, color: 'var(--gray-700)' }}>v1.0.0 • Production Release</span>
           {onRefreshData && (
             <button
               onClick={onRefreshData}
