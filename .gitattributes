@@ -1,0 +1,2 @@
+data/interim/*.csv text eol=crlf
+data/processed/*.csv text eol=crlf

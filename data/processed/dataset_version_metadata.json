@@ -16,17 +16,17 @@
       "rows": 8617
     },
     "interim_cleaned_transactions": {
-      "path": "data/interim\\cleaned_transactions.csv",
+      "path": "data/interim/cleaned_transactions.csv",
       "sha256": "5dbe1fb2b5381cc290abd0dc24213aae22a855a2029d81a56c1128da5bc2422a",
       "rows": 8616
     },
     "interim_daily_grid": {
-      "path": "data/interim\\daily_time_series_grid.csv",
+      "path": "data/interim/daily_time_series_grid.csv",
       "sha256": "d276d4d024ebc581d02ea49f271a1df44513045aefcb35971abcbf3ebfc331b7",
       "rows": 6935
     },
     "train_features": {
-      "path": "data/processed\\train_features.csv",
+      "path": "data/processed/train_features.csv",
       "sha256": "49ea168855b71a5be7f9092fc354b6527216def76b7cf0a095421d49300291bf",
       "rows": 4313,
       "columns": [
@@ -111,7 +111,7 @@
       ]
     },
     "val_features": {
-      "path": "data/processed\\val_features.csv",
+      "path": "data/processed/val_features.csv",
       "sha256": "51370d35bd7591a9e4acab39fbbf574669814b5ee615bbdc95eac2ac1dd3e5ab",
       "rows": 1045,
       "columns": [
@@ -196,7 +196,7 @@
       ]
     },
     "test_features": {
-      "path": "data/processed\\test_features.csv",
+      "path": "data/processed/test_features.csv",
       "sha256": "fc1b0bdf62c589a0cce17cbb6a2cf4aaac851d339cd24dbcc631f430be51d586",
       "rows": 1045,
       "columns": [

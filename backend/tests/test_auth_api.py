@@ -194,15 +194,16 @@ def test_x_test_user_id_blocked_in_production(
         assert allowed_resp.status_code == 200
 
 
-def test_production_refuses_default_secret_key():
+def test_production_refuses_default_secret_key(monkeypatch: pytest.MonkeyPatch):
     from pydantic import ValidationError
     from backend.app.core.config import DEFAULT_DEV_SECRET_KEY, Settings
 
     with pytest.raises(ValidationError, match="SECRET_KEY"):
         Settings(ENVIRONMENT="production", SECRET_KEY=DEFAULT_DEV_SECRET_KEY)
 
+    monkeypatch.delenv("SECRET_KEY", raising=False)
     with pytest.raises(ValidationError, match="SECRET_KEY"):
-        Settings(ENVIRONMENT="production")
+        Settings(ENVIRONMENT="production", _env_file=None)
 
     prod_settings = Settings(
         ENVIRONMENT="production",

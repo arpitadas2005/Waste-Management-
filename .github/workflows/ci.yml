@@ -33,6 +33,12 @@ jobs:
         run: |
           alembic upgrade head
 
+      - name: Train ML models and build frontend assets
+        run: |
+          python scripts/train_and_evaluate_models.py
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+
       - name: Execute pytest test suite
         run: |
           pytest -v
