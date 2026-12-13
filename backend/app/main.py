@@ -1,16 +1,39 @@
 """FastAPI Application Entrypoint, Middleware, and Health Probes."""
 
+from contextlib import asynccontextmanager
+import logging
+import os
 import uuid
 from typing import Any
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from sqlalchemy import text
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import inspect, text
 
 from backend.app.api.v1.api import api_router
 from backend.app.core.config import settings
-from backend.app.db.session import engine
+from backend.app.db.seeds import seed_standard_categories
+from backend.app.db.session import SessionLocal, engine
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Ensure standard global food categories exist on startup when schema is migrated."""
+    try:
+        if inspect(engine).has_table("categories"):
+            db = SessionLocal()
+            try:
+                seed_standard_categories(db)
+            finally:
+                db.close()
+    except Exception as exc:
+        logger.warning("Skipping startup category seed: %s", exc)
+    yield
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -18,6 +41,7 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
+    lifespan=lifespan,
 )
 
 # CORS Middleware
@@ -128,10 +152,6 @@ def health_readiness():
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
 # Serve Frontend Production Build if compiled
-import os
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
-
 frontend_dist = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../frontend/dist"))
 if os.path.exists(frontend_dist):
     assets_dir = os.path.join(frontend_dist, "assets")

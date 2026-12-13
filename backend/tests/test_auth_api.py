@@ -153,3 +153,120 @@ def test_register_weak_password_validation(client: TestClient):
     }
     response = client.post("/api/v1/auth/register", json=payload)
     assert response.status_code == 422
+
+
+def test_x_test_user_id_blocked_in_production(
+    client: TestClient, auth_fixture: dict, monkeypatch: pytest.MonkeyPatch
+):
+    from backend.app.core.config import settings
+
+    user = auth_fixture["user"]
+    tenant = auth_fixture["tenant"]
+
+    # In production, X-Test-User-Id header MUST be rejected
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    resp = client.get(
+        "/api/v1/auth/me",
+        headers={"X-Test-User-Id": user.id, "X-Test-Tenant-Id": tenant.id},
+    )
+    assert resp.status_code == 401
+
+    # Bearer JWT authentication still works in production
+    login_resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": "manager@authtest.example", "password": "ValidPassword123!"},
+    )
+    assert login_resp.status_code == 200
+    token = login_resp.json()["data"]["access_token"]
+    me_resp = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert me_resp.status_code == 200
+
+    # In development and testing, X-Test-User-Id header is allowed
+    for env_name in ("development", "testing"):
+        monkeypatch.setattr(settings, "ENVIRONMENT", env_name)
+        allowed_resp = client.get(
+            "/api/v1/auth/me",
+            headers={"X-Test-User-Id": user.id, "X-Test-Tenant-Id": tenant.id},
+        )
+        assert allowed_resp.status_code == 200
+
+
+def test_production_refuses_default_secret_key():
+    from pydantic import ValidationError
+    from backend.app.core.config import DEFAULT_DEV_SECRET_KEY, Settings
+
+    with pytest.raises(ValidationError, match="SECRET_KEY"):
+        Settings(ENVIRONMENT="production", SECRET_KEY=DEFAULT_DEV_SECRET_KEY)
+
+    with pytest.raises(ValidationError, match="SECRET_KEY"):
+        Settings(ENVIRONMENT="production")
+
+    prod_settings = Settings(
+        ENVIRONMENT="production",
+        SECRET_KEY="a-very-strong-production-secret-key-at-least-32-chars",
+    )
+    assert prod_settings.ENVIRONMENT == "production"
+
+
+def test_database_url_normalization():
+    from backend.app.core.config import Settings
+
+    s1 = Settings(DATABASE_URL="postgres://user:pass@host:5432/dbname")
+    assert s1.DATABASE_URL == "postgresql+psycopg://user:pass@host:5432/dbname"
+
+    s2 = Settings(DATABASE_URL="postgresql://user:pass@host:5432/dbname")
+    assert s2.DATABASE_URL == "postgresql+psycopg://user:pass@host:5432/dbname"
+
+    s3 = Settings(DATABASE_URL="postgresql+psycopg://user:pass@host:5432/dbname")
+    assert s3.DATABASE_URL == "postgresql+psycopg://user:pass@host:5432/dbname"
+
+    s4 = Settings(DATABASE_URL="sqlite:///./waste_management.db")
+    assert s4.DATABASE_URL == "sqlite:///./waste_management.db"
+
+
+def test_forecast_summary_and_item_without_sku(client: TestClient):
+    reg_resp = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "forecast.tester@example.com",
+            "password": "StrongPassword123!",
+            "full_name": "Forecast Tester",
+            "tenant_name": "Forecast Test Market",
+        },
+    )
+    assert reg_resp.status_code == 201
+    token = reg_resp.json()["data"]["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Create inventory item without SKU
+    from datetime import date, timedelta
+    today = date.today()
+    item_resp = client.post(
+        "/api/v1/inventory",
+        headers=headers,
+        json={
+            "name": "Fresh Avocados",
+            "category_id": "cat_leafy_greens",
+            "initial_quantity": 25.0,
+            "unit": "kg",
+            "cost_per_unit": 3.5,
+            "purchase_date": str(today),
+            "expiry_date": str(today + timedelta(days=5)),
+            "storage_requirement": "REFRIGERATED",
+        },
+    )
+    assert item_resp.status_code == 201
+
+    summary_resp = client.get("/api/v1/forecasts/summary", headers=headers)
+    assert summary_resp.status_code == 200
+    summary_data = summary_resp.json()
+    assert summary_data["total_skus_tracked"] == 1
+    assert summary_data["forecasts"][0]["sku"] == "Fresh Avocados"
+
+    sku_resp = client.get("/api/v1/forecasts/sku/Fresh%20Avocados", headers=headers)
+    assert sku_resp.status_code == 200
+    assert sku_resp.json()["product_name"] == "Fresh Avocados"
+

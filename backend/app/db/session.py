@@ -1,7 +1,7 @@
 """Database Engine, Session Management, and Dialect Event Hooks."""
 
 from typing import Generator
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -12,13 +12,16 @@ def create_app_engine(database_url: str = settings.DATABASE_URL) -> Engine:
     """Create a configured SQLAlchemy engine with dialect-specific optimizations."""
     is_sqlite = database_url.startswith("sqlite")
     connect_args = {}
+    engine_kwargs = {"echo": False}
     if is_sqlite:
         connect_args["check_same_thread"] = False
+    else:
+        engine_kwargs["pool_pre_ping"] = True
 
     engine = create_engine(
         database_url,
         connect_args=connect_args,
-        echo=False,
+        **engine_kwargs,
     )
 
     if is_sqlite:
@@ -54,5 +57,6 @@ def set_tenant_context(session: Session, tenant_id: str) -> None:
     bind = session.get_bind()
     if bind and bind.dialect.name == "postgresql":
         session.execute(
-            f"SET LOCAL app.current_tenant_id = '{tenant_id}';"
+            text("SET LOCAL app.current_tenant_id = :tenant_id"),
+            {"tenant_id": tenant_id},
         )

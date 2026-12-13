@@ -2,8 +2,10 @@
 Forecasting REST API Endpoints.
 """
 
+from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_current_tenant_context
@@ -45,7 +47,7 @@ def get_sku_forecast(
         db.query(InventoryItem)
         .filter(
             InventoryItem.tenant_id == ctx.tenant_id,
-            InventoryItem.sku == sku,
+            or_(InventoryItem.sku == sku, InventoryItem.name == sku),
             InventoryItem.is_active == True,
         )
         .first()
@@ -134,5 +136,5 @@ def get_tenant_forecast_summary(
         total_skus_tracked=len(summary_items),
         total_predicted_7d_volume=round(total_vol, 2),
         forecasts=summary_items,
-        generated_at=str(datetime.now().isoformat()),
+        generated_at=datetime.now(timezone.utc).isoformat(),
     )

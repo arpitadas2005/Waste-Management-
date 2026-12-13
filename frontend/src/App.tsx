@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ActiveTab, Navigation } from './components/Navigation';
 import { DashboardView } from './components/DashboardView';
 import { InventoryListView } from './components/InventoryListView';
@@ -29,38 +29,48 @@ export const App: React.FC = () => {
 
   // Key to force refresh of screens when data mutates
   const [refreshKey, setRefreshKey] = useState<number>(0);
+  const hasMountedRef = useRef<boolean>(false);
 
-  // Auto-authenticate default demo credentials on tenant switch
+  const getDemoEmailForSlug = (slug: string): string => {
+    if (slug === 'artisan-bakery-uptown') return 'artisan.bakery@example.com';
+    if (slug === 'community-food-bank') return 'foodbank@example.com';
+    return 'green.grocer@example.com';
+  };
+
+  // Preserve existing JWT session on reload; only auto-login demo account when no session exists or user switches demo tenant
   useEffect(() => {
-    let demoEmail = 'green.grocer@example.com';
-    let tenantId = 'tenant_green_grocer_01';
-    let userId = 'user_green_grocer_manager';
+    const demoEmail = getDemoEmailForSlug(tenantSlug);
+    const isInitialMount = !hasMountedRef.current;
+    hasMountedRef.current = true;
 
-    if (tenantSlug === 'artisan-bakery-uptown') {
-      demoEmail = 'artisan.bakery@example.com';
-      tenantId = 'tenant_artisan_bakery_02';
-      userId = 'user_artisan_bakery_owner';
-    } else if (tenantSlug === 'community-food-bank') {
-      demoEmail = 'foodbank@example.com';
-      tenantId = 'tenant_food_bank_03';
-      userId = 'user_food_bank_ngo';
+    const existingToken = getStoredToken();
+    if (isInitialMount && existingToken) {
+      api
+        .getMe()
+        .then((res) => {
+          setCurrentUser(res.user);
+          if (res.tenant?.slug) {
+            setTenantSlug(res.tenant.slug);
+          }
+        })
+        .catch(() => {
+          localStorage.removeItem('auth_token');
+          setCurrentUser(null);
+        })
+        .finally(() => {
+          setRefreshKey((k) => k + 1);
+        });
+      return;
     }
 
-    localStorage.setItem('test_tenant_id', tenantId);
-    localStorage.setItem('test_user_id', userId);
-
-    // Attempt real login with demo credentials
+    // Attempt login with demo credentials when switching demo tenant or starting without a session
     api
       .login(demoEmail, 'Password123!')
       .then((data) => {
         setCurrentUser(data.user);
       })
       .catch(() => {
-        // Fallback to checking existing token
-        api
-          .getMe()
-          .then((res) => setCurrentUser(res.user))
-          .catch(() => setCurrentUser(null));
+        setCurrentUser(null);
       })
       .finally(() => {
         setRefreshKey((k) => k + 1);

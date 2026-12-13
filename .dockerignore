@@ -1,0 +1,48 @@
+# Version control & CI
+.git/
+.github/
+
+# Python environments & caches
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local databases & runtime files
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+waste_management.db*
+*.log
+logs/
+
+# Local environment secrets
+.env
+.env.*
+!.env.example
+
+# Frontend build outputs & dependencies (rebuilt inside Stage 1)
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+
+# Prebuilt ML binaries (retrained cleanly inside Stage 2)
+*.joblib
+*.pkl
+
+# Docs & IDE files
+docs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

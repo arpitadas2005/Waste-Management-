@@ -59,12 +59,13 @@ export const getAuthHeaders = (): Record<string, string> => {
   };
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
+  } else {
+    // Optional test user ID only when testing locally without JWT
+    const testUserId = localStorage.getItem('test_user_id');
+    const testTenantId = localStorage.getItem('test_tenant_id');
+    if (testUserId) headers['X-Test-User-Id'] = testUserId;
+    if (testTenantId) headers['X-Test-Tenant-Id'] = testTenantId;
   }
-  // Optional test user ID if testing without JWT
-  const testUserId = localStorage.getItem('test_user_id');
-  const testTenantId = localStorage.getItem('test_tenant_id');
-  if (testUserId) headers['X-Test-User-Id'] = testUserId;
-  if (testTenantId) headers['X-Test-Tenant-Id'] = testTenantId;
 
   return headers;
 };
@@ -654,8 +655,8 @@ export const api = {
     const json: SuccessEnvelope<LoginResponseData> = await handleResponse(res);
     if (json.data?.access_token) {
       setStoredToken(json.data.access_token);
-      if (json.data.user?.id) localStorage.setItem('test_user_id', json.data.user.id);
-      if (json.data.user?.tenant_id) localStorage.setItem('test_tenant_id', json.data.user.tenant_id);
+      localStorage.removeItem('test_user_id');
+      localStorage.removeItem('test_tenant_id');
     }
     return json.data;
   },
@@ -676,8 +677,8 @@ export const api = {
     const json: SuccessEnvelope<LoginResponseData> = await handleResponse(res);
     if (json.data?.access_token) {
       setStoredToken(json.data.access_token);
-      if (json.data.user?.id) localStorage.setItem('test_user_id', json.data.user.id);
-      if (json.data.user?.tenant_id) localStorage.setItem('test_tenant_id', json.data.user.tenant_id);
+      localStorage.removeItem('test_user_id');
+      localStorage.removeItem('test_tenant_id');
     }
     return json.data;
   },

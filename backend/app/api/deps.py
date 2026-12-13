@@ -6,6 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from sqlalchemy.orm import Session
 
+from backend.app.core.config import settings
 from backend.app.core.security import decode_token
 from backend.app.core.tenant import (
     CrossTenantAccessError,
@@ -43,6 +44,12 @@ def get_current_tenant_context(
                 headers={"WWW-Authenticate": "Bearer"},
             )
     elif x_test_user_id:
+        if settings.ENVIRONMENT.strip().lower() not in ("development", "testing"):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         # Development / Test fixture bypass
         user_id = x_test_user_id
         claim_tenant_id = x_test_tenant_id
