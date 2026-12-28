@@ -12,6 +12,19 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  Camera,
+  CameraOff,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  Package,
+  ScanBarcode,
+  Search,
+  X,
+} from 'lucide-react';
 
 export interface CategorySummary {
   id: string;
@@ -135,6 +148,18 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
     };
   }, []);
 
+  // Close confirmation modal on Escape key when not submitting
+  useEffect(() => {
+    if (!showAdjustModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmittingAdjustment) {
+        setShowAdjustModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showAdjustModal, isSubmittingAdjustment]);
+
   // 4. Perform Authorized Backend Lookup
   const handleLookup = useCallback(
     async (codeToLookup: string) => {
@@ -251,202 +276,449 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
     }
   };
 
+  const cameraStatusChip = !cameraSupported
+    ? { className: 'chip chip-amber', label: 'Manual Mode' }
+    : cameraActive
+    ? { className: 'chip chip-green', label: 'Camera Live' }
+    : { className: 'chip chip-slate', label: 'Camera Paused' };
+
   return (
-    <div className="barcode-scanner-container max-w-lg mx-auto p-4 bg-white rounded-xl shadow-md border border-gray-100">
-      <h2 className="text-xl font-bold text-gray-800 mb-3 flex items-center gap-2">
-        <span>📷</span> Mobile Barcode & QR Scanner
-      </h2>
+    <div className="page-stack barcode-scanner-container">
+      {/* Compact Header Action Bar */}
+      <div className="page-header">
+        <div className="page-header-text">
+          <p className="page-subtitle">
+            Scan barcodes or QR codes using your camera, or look up SKUs manually to confirm stock adjustments.
+          </p>
+        </div>
+        <div className="page-actions">
+          <a
+            href="/scanner.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-secondary btn-sm"
+            aria-label="Open standalone mobile scanner page in a new tab"
+          >
+            <ExternalLink size={14} aria-hidden="true" />
+            Standalone Scanner
+          </a>
+        </div>
+      </div>
 
       {/* Success Notification */}
       {adjustmentSuccessMsg && (
-        <div className="mb-4 p-3 bg-green-50 border border-green-200 text-green-800 text-sm rounded-lg flex items-center justify-between">
-          <span>{adjustmentSuccessMsg}</span>
-          <button onClick={() => setAdjustmentSuccessMsg(null)} className="font-bold text-green-700">✕</button>
+        <div className="banner banner-success" role="status" style={{ justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <CheckCircle2 size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
+            <span>{adjustmentSuccessMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAdjustmentSuccessMsg(null)}
+            className="icon-btn icon-btn-sm"
+            aria-label="Dismiss success notification"
+            style={{ color: 'var(--success)', borderColor: 'var(--success-border)', background: 'rgba(255,255,255,0.65)' }}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
         </div>
       )}
 
-      {/* Camera Viewport & Controls */}
-      <div className="camera-section mb-4">
-        {cameraSupported ? (
-          <div className="relative bg-black rounded-lg overflow-hidden aspect-video flex items-center justify-center border border-gray-200">
-            <video
-              ref={videoRef}
-              className={`w-full h-full object-cover ${cameraActive ? 'block' : 'hidden'}`}
-            />
-            {!cameraActive && (
-              <div className="text-center p-4 text-gray-400">
-                <p className="text-sm mb-2">Camera is currently paused.</p>
-                <button
-                  type="button"
-                  onClick={startCamera}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-sm text-sm"
-                >
-                  Start Camera Scan
-                </button>
-              </div>
-            )}
-            {cameraActive && (
-              <div className="absolute top-2 right-2">
-                <button
-                  type="button"
-                  onClick={stopCamera}
-                  className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white font-medium rounded text-xs shadow"
-                >
-                  Stop Camera
-                </button>
-              </div>
-            )}
+      {/* Frosted-Glass Scanner Card */}
+      <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+        <div className="card-header" style={{ marginBottom: 0, alignItems: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0 }}>
+            <div className="icon-square icon-blue" aria-hidden="true">
+              <ScanBarcode size={22} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <h2 className="card-title" style={{ margin: 0 }}>Mobile Barcode &amp; QR Scanner</h2>
+              <p className="card-subtitle">Authorized lookup with idempotent stock confirmation</p>
+            </div>
           </div>
-        ) : null}
+          <span className={cameraStatusChip.className}>{cameraStatusChip.label}</span>
+        </div>
 
-        {/* Camera Permission / Error Banner */}
-        {cameraError && (
-          <div className="mt-2 p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg">
-            <strong>Notice:</strong> {cameraError}
+        {/* Camera Viewport & Controls */}
+        <div className="camera-section" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          {cameraSupported ? (
+            <div
+              style={{
+                position: 'relative',
+                background: 'linear-gradient(145deg, #1e2440 0%, #0f172a 100%)',
+                borderRadius: '20px',
+                overflow: 'hidden',
+                aspectRatio: '16 / 9',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: '1px solid var(--card-border)',
+                boxShadow: 'inset 0 2px 12px rgba(0, 0, 0, 0.25)',
+                width: '100%',
+              }}
+            >
+              <video
+                ref={videoRef}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  display: cameraActive ? 'block' : 'none',
+                }}
+              />
+              {!cameraActive && (
+                <div
+                  style={{
+                    textAlign: 'center',
+                    padding: 'var(--space-5)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 'var(--space-3)',
+                    color: '#e2e8f0',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '52px',
+                      height: '52px',
+                      borderRadius: '16px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      background: 'rgba(255, 255, 255, 0.12)',
+                      border: '1px solid rgba(255, 255, 255, 0.22)',
+                      color: '#f8fafc',
+                    }}
+                    aria-hidden="true"
+                  >
+                    <Camera size={24} />
+                  </div>
+                  <p style={{ fontSize: '0.875rem', fontWeight: 500, color: '#e2e8f0' }}>
+                    Camera is currently paused.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={startCamera}
+                    className="btn btn-primary"
+                  >
+                    <Camera size={16} aria-hidden="true" />
+                    Start Camera Scan
+                  </button>
+                </div>
+              )}
+              {cameraActive && (
+                <>
+                  <div style={{ position: 'absolute', top: '12px', left: '12px' }}>
+                    <span className="chip chip-green">
+                      <Camera size={12} aria-hidden="true" />
+                      Live Preview
+                    </span>
+                  </div>
+                  <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
+                    <button
+                      type="button"
+                      onClick={stopCamera}
+                      className="btn btn-danger btn-sm"
+                      aria-label="Stop camera stream"
+                    >
+                      <CameraOff size={14} aria-hidden="true" />
+                      Stop Camera
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="empty-state" style={{ padding: 'var(--space-5) var(--space-4)', borderRadius: '20px', background: 'rgba(255,255,255,0.42)', border: '1px dashed var(--card-border-subtle)' }}>
+              <div className="empty-state-icon" aria-hidden="true">
+                <CameraOff size={24} />
+              </div>
+              <p className="empty-state-title">Camera Unavailable</p>
+              <p className="empty-state-desc">
+                Use the manual barcode, SKU, or QR code lookup bar below to resolve items.
+              </p>
+            </div>
+          )}
+
+          {/* Camera Permission / Error Banner */}
+          {cameraError && (
+            <div className="banner banner-warning" role="alert">
+              <AlertTriangle size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
+              <span>
+                <strong>Notice:</strong> {cameraError}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Manual Entry Fallback Form */}
+        <div
+          className="manual-entry-section"
+          style={{
+            borderTop: '1px solid var(--card-border-subtle)',
+            paddingTop: 'var(--space-4)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'var(--space-2)',
+          }}
+        >
+          <label htmlFor="manual-barcode-input" className="form-label">
+            Manual Barcode / SKU / QR Entry
+          </label>
+          <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            <div className="input-icon-wrap" style={{ flex: '1 1 220px', minWidth: 0 }}>
+              <span className="input-icon-left" aria-hidden="true">
+                <Search size={16} />
+              </span>
+              <input
+                id="manual-barcode-input"
+                type="text"
+                value={manualCode}
+                onChange={(e) => setManualCode(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleLookup(manualCode)}
+                placeholder="e.g. 012345678912 or PRD-SPIN-250"
+                className="form-input"
+                disabled={isLookingUp}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => handleLookup(manualCode)}
+              disabled={isLookingUp || !manualCode.trim()}
+              className="btn btn-primary"
+              style={{ flexShrink: 0 }}
+            >
+              {isLookingUp ? (
+                <>
+                  <Loader2 size={16} className="spin" aria-hidden="true" />
+                  Searching...
+                </>
+              ) : (
+                <>
+                  <Search size={16} aria-hidden="true" />
+                  Lookup
+                </>
+              )}
+            </button>
+          </div>
+          <span className="form-hint">
+            Duplicate identical scans within 2 seconds are automatically debounced.
+          </span>
+        </div>
+
+        {/* Error Message */}
+        {lookupError && (
+          <div className="banner banner-danger" role="alert" style={{ justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+              <AlertCircle size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
+              <span>{lookupError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLookupError(null)}
+              className="icon-btn icon-btn-sm"
+              aria-label="Dismiss lookup error"
+              style={{ color: 'var(--danger)', borderColor: 'var(--danger-border)', background: 'rgba(255,255,255,0.65)' }}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
           </div>
         )}
       </div>
 
-      {/* Manual Entry Fallback Form */}
-      <div className="manual-entry-section border-t border-gray-100 pt-4">
-        <label className="block text-xs font-semibold text-gray-700 mb-1">
-          Manual Barcode / SKU / QR Entry
-        </label>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={manualCode}
-            onChange={(e) => setManualCode(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleLookup(manualCode)}
-            placeholder="e.g. 012345678912 or PRD-SPIN-250"
-            className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            disabled={isLookingUp}
-          />
-          <button
-            type="button"
-            onClick={() => handleLookup(manualCode)}
-            disabled={isLookingUp || !manualCode.trim()}
-            className="px-4 py-2 bg-gray-800 hover:bg-black text-white font-medium rounded-lg text-sm disabled:opacity-50"
-          >
-            {isLookingUp ? 'Searching...' : 'Lookup'}
-          </button>
-        </div>
-      </div>
-
-      {/* Error Message */}
-      {lookupError && (
-        <div className="mt-3 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
-          {lookupError}
-        </div>
-      )}
-
       {/* Explicit Confirmation Modal */}
       {showAdjustModal && resolvedResult && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-2xl">
-            <h3 className="text-lg font-bold text-gray-900 mb-2">Confirm Stock Adjustment</h3>
-
-            {/* Resolved Item Summary */}
-            <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 mb-4 text-xs space-y-1">
-              <div className="flex justify-between">
-                <span className="font-semibold text-gray-600">Product:</span>
-                <span className="font-bold text-gray-900">{resolvedResult.item.name}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-semibold text-gray-600">SKU / Code:</span>
-                <span>{resolvedResult.item.sku || resolvedResult.scanned_code}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-semibold text-gray-600">Category:</span>
-                <span>{resolvedResult.item.category?.name || 'Standard'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-semibold text-gray-600">Current Stock:</span>
-                <span className="font-bold text-blue-700">
-                  {resolvedResult.item.current_quantity} {resolvedResult.item.unit}
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="barcode-adjust-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isSubmittingAdjustment) {
+              setShowAdjustModal(false);
+            }
+          }}
+        >
+          <div className="modal-content" style={{ maxWidth: '480px' }}>
+            <div className="modal-header">
+              <h3 id="barcode-adjust-modal-title" className="modal-title">
+                <span className="icon-square icon-square-sm icon-blue" aria-hidden="true">
+                  <Package size={18} />
                 </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-semibold text-gray-600">Expiry Date:</span>
-                <span className={resolvedResult.item.days_to_expiry <= 2 ? 'text-red-600 font-bold' : ''}>
-                  {resolvedResult.item.expiry_date} ({resolvedResult.item.days_to_expiry.toFixed(1)} days)
-                </span>
-              </div>
-              {resolvedResult.embedded_data && (
-                <div className="mt-2 pt-2 border-t border-gray-200 text-blue-700">
-                  <span className="font-semibold">QR Structured Data Detected:</span>
-                  <pre className="mt-1 p-1 bg-blue-50 rounded text-2xs overflow-x-auto">
-                    {JSON.stringify(resolvedResult.embedded_data, null, 2)}
-                  </pre>
-                </div>
-              )}
+                Confirm Stock Adjustment
+              </h3>
+              <button
+                type="button"
+                className="icon-btn icon-btn-sm"
+                onClick={() => setShowAdjustModal(false)}
+                disabled={isSubmittingAdjustment}
+                aria-label="Close stock adjustment dialog"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
             </div>
 
-            {/* Adjustment Form */}
-            <form onSubmit={handleConfirmAdjustment} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Adjustment Action</label>
-                <select
-                  value={adjustmentType}
-                  onChange={(e) => setAdjustmentType(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
-                >
-                  <option value="RESTOCK">Restock / Inbound (+)</option>
-                  <option value="POS_SALE">Point of Sale / Sale (-)</option>
-                  <option value="MANUAL_ADJUSTMENT">Manual Inventory Adjustment (+/-)</option>
-                  <option value="SPOILAGE_DISCARD">Spoilage / Expired Discard (-)</option>
-                  <option value="DONATION_HOLD">Donation Hold Dispatch (-)</option>
-                </select>
+            <div className="modal-body">
+              {/* Resolved Item Summary */}
+              <div
+                style={{
+                  background: 'rgba(255, 255, 255, 0.56)',
+                  border: '1px solid var(--card-border)',
+                  borderRadius: '16px',
+                  padding: 'var(--space-4)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                  fontSize: '0.84rem',
+                  marginBottom: 'var(--space-2)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                  <span className="text-muted" style={{ fontWeight: 500 }}>Product</span>
+                  <span className="text-heading" style={{ fontWeight: 600, textAlign: 'right' }}>
+                    {resolvedResult.item.name}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                  <span className="text-muted" style={{ fontWeight: 500 }}>SKU / Code</span>
+                  <span className="text-mono" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                    {resolvedResult.item.sku || resolvedResult.scanned_code}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                  <span className="text-muted" style={{ fontWeight: 500 }}>Category</span>
+                  <span style={{ color: 'var(--text-primary)' }}>
+                    {resolvedResult.item.category?.name || 'Standard'}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                  <span className="text-muted" style={{ fontWeight: 500 }}>Current Stock</span>
+                  <span className="chip chip-blue text-mono">
+                    {resolvedResult.item.current_quantity} {resolvedResult.item.unit}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <span className="text-muted" style={{ fontWeight: 500 }}>Expiry Date</span>
+                  <span
+                    className={
+                      resolvedResult.item.days_to_expiry <= 2
+                        ? 'chip chip-red text-mono'
+                        : 'chip chip-green text-mono'
+                    }
+                  >
+                    {resolvedResult.item.expiry_date} ({resolvedResult.item.days_to_expiry.toFixed(1)} days)
+                  </span>
+                </div>
+                {resolvedResult.embedded_data && (
+                  <div
+                    style={{
+                      marginTop: '6px',
+                      paddingTop: '10px',
+                      borderTop: '1px solid var(--card-border-subtle)',
+                    }}
+                  >
+                    <span className="form-label" style={{ marginBottom: '6px' }}>
+                      QR Structured Data Detected
+                    </span>
+                    <pre
+                      style={{
+                        padding: '10px 12px',
+                        background: 'var(--info-bg)',
+                        color: 'var(--info)',
+                        border: '1px solid var(--info-border)',
+                        borderRadius: '10px',
+                        fontSize: '0.75rem',
+                        overflowX: 'auto',
+                        margin: 0,
+                      }}
+                    >
+                      {JSON.stringify(resolvedResult.embedded_data, null, 2)}
+                    </pre>
+                  </div>
+                )}
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Quantity Delta ({resolvedResult.item.unit})
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={quantityDelta}
-                  onChange={(e) => setQuantityDelta(e.target.value)}
-                  placeholder="e.g. 5.0 or -2.0"
-                  required
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                />
-                <span className="text-2xs text-gray-500">
-                  Enter positive number to add stock, negative number to deduct.
-                </span>
-              </div>
+              {/* Adjustment Form */}
+              <form id="barcode-adjustment-form" onSubmit={handleConfirmAdjustment}>
+                <div className="form-group">
+                  <label htmlFor="scanner-adjustment-type" className="form-label">
+                    Adjustment Action
+                  </label>
+                  <select
+                    id="scanner-adjustment-type"
+                    value={adjustmentType}
+                    onChange={(e) => setAdjustmentType(e.target.value)}
+                    className="form-select"
+                  >
+                    <option value="RESTOCK">Restock / Inbound (+)</option>
+                    <option value="POS_SALE">Point of Sale / Sale (-)</option>
+                    <option value="MANUAL_ADJUSTMENT">Manual Inventory Adjustment (+/-)</option>
+                    <option value="SPOILAGE_DISCARD">Spoilage / Expired Discard (-)</option>
+                    <option value="DONATION_HOLD">Donation Hold Dispatch (-)</option>
+                  </select>
+                </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Audit Reason</label>
-                <input
-                  type="text"
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  required
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                />
-              </div>
+                <div className="form-group">
+                  <label htmlFor="scanner-quantity-delta" className="form-label">
+                    Quantity Delta ({resolvedResult.item.unit})
+                  </label>
+                  <input
+                    id="scanner-quantity-delta"
+                    type="number"
+                    step="0.01"
+                    value={quantityDelta}
+                    onChange={(e) => setQuantityDelta(e.target.value)}
+                    placeholder="e.g. 5.0 or -2.0"
+                    required
+                    className="form-input"
+                  />
+                  <span className="form-hint">
+                    Enter positive number to add stock, negative number to deduct.
+                  </span>
+                </div>
 
-              {/* Action Buttons */}
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAdjustModal(false)}
-                  disabled={isSubmittingAdjustment}
-                  className="flex-1 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingAdjustment}
-                  className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium disabled:opacity-50 shadow-sm"
-                >
-                  {isSubmittingAdjustment ? 'Confirming...' : 'Confirm Adjustment'}
-                </button>
-              </div>
-            </form>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="scanner-audit-reason" className="form-label">
+                    Audit Reason
+                  </label>
+                  <input
+                    id="scanner-audit-reason"
+                    type="text"
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    required
+                    className="form-input"
+                  />
+                </div>
+              </form>
+            </div>
+
+            <div className="modal-footer">
+              <button
+                type="button"
+                onClick={() => setShowAdjustModal(false)}
+                disabled={isSubmittingAdjustment}
+                className="btn btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="barcode-adjustment-form"
+                disabled={isSubmittingAdjustment}
+                className="btn btn-primary"
+              >
+                {isSubmittingAdjustment ? (
+                  <>
+                    <Loader2 size={16} className="spin" aria-hidden="true" />
+                    Confirming...
+                  </>
+                ) : (
+                  'Confirm Adjustment'
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

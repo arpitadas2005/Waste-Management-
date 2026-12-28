@@ -5,15 +5,16 @@ import {
   Boxes,
   Brain,
   Building2,
+  ChevronDown,
   HeartHandshake,
-  KeyRound,
   Layers,
   LayoutDashboard,
+  LucideIcon,
   QrCode,
   RefreshCw,
-  ShieldCheck,
+  Sprout,
   UploadCloud,
-  User,
+  X,
 } from 'lucide-react';
 import { UserSummary } from '../types';
 
@@ -28,6 +29,96 @@ export type ActiveTab =
   | 'surplus'
   | 'analytics';
 
+export interface NavItemConfig {
+  id: ActiveTab;
+  label: string;
+  title: string;
+  subtitle: string;
+  icon: LucideIcon;
+  keywords: string[];
+}
+
+export const NAV_ITEMS: NavItemConfig[] = [
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    title: 'Dashboard',
+    subtitle: 'Operational overview, stock value, and surplus pipeline',
+    icon: LayoutDashboard,
+    keywords: ['home', 'overview', 'kpi', 'summary', 'pipeline'],
+  },
+  {
+    id: 'inventory',
+    label: 'Inventory Stock',
+    title: 'Inventory Stock',
+    subtitle: 'Manage perishable batches, quantities, and stock adjustments',
+    icon: Boxes,
+    keywords: ['stock', 'items', 'products', 'batches', 'sku', 'ledger'],
+  },
+  {
+    id: 'forecasting',
+    label: 'AI Forecasting & Risk',
+    title: 'AI Forecasting & Risk',
+    subtitle: 'Demand predictions, waste risk tiers, and smart reorders',
+    icon: Brain,
+    keywords: ['ml', 'ai', 'predict', 'demand', 'waste', 'risk', 'reorder'],
+  },
+  {
+    id: 'scanner',
+    label: 'Barcode & QR Scan',
+    title: 'Barcode & QR Scan',
+    subtitle: 'Rapid lookup and stock adjustments via barcode or QR code',
+    icon: QrCode,
+    keywords: ['scan', 'camera', 'qr', 'barcode', 'lookup'],
+  },
+  {
+    id: 'expiry',
+    label: 'Expiry & Alerts',
+    title: 'Expiry & Alerts',
+    subtitle: 'Threshold rules, expiring batches, and alert acknowledgements',
+    icon: AlertTriangle,
+    keywords: ['alerts', 'expiring', 'expired', 'critical', 'warning', 'notifications'],
+  },
+  {
+    id: 'csv',
+    label: 'CSV Bulk Import',
+    title: 'CSV Bulk Import',
+    subtitle: 'Validate and ingest inventory sheets with dry-run previews',
+    icon: UploadCloud,
+    keywords: ['import', 'upload', 'bulk', 'csv', 'spreadsheet'],
+  },
+  {
+    id: 'pos',
+    label: 'POS Integrations',
+    title: 'POS Integrations',
+    subtitle: 'Connect point-of-sale providers and monitor sync runs',
+    icon: Layers,
+    keywords: ['pos', 'webhook', 'sync', 'integration', 'square', 'shopify'],
+  },
+  {
+    id: 'surplus',
+    label: 'Surplus & NGO',
+    title: 'Surplus & NGO',
+    subtitle: 'Publish surplus listings, match NGOs, and schedule pickups',
+    icon: HeartHandshake,
+    keywords: ['donation', 'ngo', 'surplus', 'claims', 'pickup', 'rescue'],
+  },
+  {
+    id: 'analytics',
+    label: 'Sustainability',
+    title: 'Sustainability',
+    subtitle: 'Rescued food weight, meals provided, and avoided CO2e impact',
+    icon: BarChart3,
+    keywords: ['impact', 'co2', 'meals', 'sustainability', 'report', 'export'],
+  },
+];
+
+export const TENANT_OPTIONS = [
+  { slug: 'green-grocer-downtown', label: 'Green Grocer (Tenant A)', shortLabel: 'Green Grocer' },
+  { slug: 'artisan-bakery-uptown', label: 'Artisan Bakery (Tenant B)', shortLabel: 'Artisan Bakery' },
+  { slug: 'community-food-bank', label: 'Community Food Bank (NGO)', shortLabel: 'Community Food Bank' },
+];
+
 interface NavigationProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
@@ -36,6 +127,9 @@ interface NavigationProps {
   currentUser: UserSummary | null;
   onOpenAuthModal: () => void;
   onRefreshData?: () => void;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
+  alertCount?: number | null;
 }
 
 export const Navigation: React.FC<NavigationProps> = ({
@@ -43,181 +137,175 @@ export const Navigation: React.FC<NavigationProps> = ({
   setActiveTab,
   tenantSlug,
   setTenantSlug,
-  currentUser,
-  onOpenAuthModal,
+  currentUser: _currentUser,
+  onOpenAuthModal: _onOpenAuthModal,
   onRefreshData,
+  mobileOpen = false,
+  onCloseMobile,
+  alertCount,
 }) => {
+  const isNgoMode = tenantSlug === 'community-food-bank' && activeTab === 'dashboard';
+  const isSustainabilityMode = activeTab === 'analytics';
+  const isBusinessMode = !isNgoMode && !isSustainabilityMode;
+
+  const handleSelectTab = (tab: ActiveTab) => {
+    setActiveTab(tab);
+    onCloseMobile?.();
+  };
+
+  const handleModeSwitch = (mode: 'business' | 'ngo' | 'sustainability') => {
+    if (mode === 'business') {
+      if (tenantSlug === 'community-food-bank') {
+        setTenantSlug('green-grocer-downtown');
+      }
+      setActiveTab('dashboard');
+    } else if (mode === 'ngo') {
+      setTenantSlug('community-food-bank');
+      setActiveTab('dashboard');
+    } else {
+      setActiveTab('analytics');
+    }
+    onCloseMobile?.();
+  };
+
   return (
-    <aside className="sidebar">
-      {/* Brand Header */}
-      <div style={{ padding: '20px 16px', borderBottom: '1px solid var(--border)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '1.5rem' }}>🌱</span>
-          <div>
-            <h1 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gray-900)' }}>
-              Food Waste Rescue
-            </h1>
-            <p style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>
-              Surplus & Inventory Engine
-            </p>
-          </div>
-        </div>
-
-        {/* Tenant Context Selector */}
-        <div style={{ marginTop: '16px' }}>
-          <label style={{ fontSize: '0.6875rem', fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase' }}>
-            Current Tenant Context
-          </label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
-            <Building2 size={16} color="var(--gray-500)" />
-            <select
-              value={tenantSlug}
-              onChange={(e) => setTenantSlug(e.target.value)}
-              className="form-select"
-              style={{ fontSize: '0.8125rem', padding: '6px 8px' }}
-            >
-              <option value="green-grocer-downtown">Green Grocer (Tenant A)</option>
-              <option value="artisan-bakery-uptown">Artisan Bakery (Tenant B)</option>
-              <option value="community-food-bank">Community Food Bank (NGO)</option>
-            </select>
-          </div>
-        </div>
-
-        {/* User Authentication Badge */}
-        <div style={{ marginTop: '12px' }}>
-          <button
-            onClick={onOpenAuthModal}
-            className="btn btn-secondary"
-            style={{
-              width: '100%',
-              padding: '6px 10px',
-              fontSize: '0.75rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              background: currentUser ? '#f0fdf4' : '#f8fafc',
-              borderColor: currentUser ? '#bbf7d0' : 'var(--border)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
-              <User size={14} color={currentUser ? '#16a34a' : 'var(--gray-500)'} />
-              <span
-                style={{
-                  fontWeight: 600,
-                  color: currentUser ? '#166534' : 'var(--gray-700)',
-                  whiteSpace: 'nowrap',
-                  textOverflow: 'ellipsis',
-                  overflow: 'hidden',
-                  maxWidth: '130px',
-                }}
-              >
-                {currentUser ? currentUser.full_name.split(' ')[0] : 'Sign In'}
-              </span>
+    <>
+      <div
+        className={`drawer-backdrop ${mobileOpen ? 'open' : ''}`}
+        onClick={onCloseMobile}
+        aria-hidden="true"
+      />
+      <aside className={`sidebar ${mobileOpen ? 'open' : ''}`} aria-label="Main navigation">
+        {/* Brand Header */}
+        <div className="sidebar-brand">
+          <div className="sidebar-brand-left">
+            <div className="sidebar-logo" aria-hidden="true">
+              <Sprout size={24} strokeWidth={1.9} />
             </div>
-            <span
-              style={{
-                fontSize: '0.6875rem',
-                color: currentUser ? '#16a34a' : 'var(--primary)',
-                fontWeight: 600,
-              }}
-            >
-              {currentUser ? currentUser.role.slice(0, 5) : 'JWT'}
-            </span>
-          </button>
-        </div>
-      </div>
-
-      {/* Nav Items */}
-      <nav style={{ padding: '16px 0', flex: 1 }}>
-        <div
-          className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
-          onClick={() => setActiveTab('dashboard')}
-        >
-          <LayoutDashboard size={18} />
-          <span>Dashboard</span>
-        </div>
-
-        <div
-          className={`nav-item ${activeTab === 'inventory' ? 'active' : ''}`}
-          onClick={() => setActiveTab('inventory')}
-        >
-          <Boxes size={18} />
-          <span>Inventory Stock</span>
-        </div>
-
-        <div
-          className={`nav-item ${activeTab === 'forecasting' ? 'active' : ''}`}
-          onClick={() => setActiveTab('forecasting')}
-        >
-          <Brain size={18} color="#6366f1" />
-          <span>AI Forecasting & Risk</span>
-        </div>
-
-        <div
-          className={`nav-item ${activeTab === 'scanner' ? 'active' : ''}`}
-          onClick={() => setActiveTab('scanner')}
-        >
-          <QrCode size={18} />
-          <span>Barcode & QR Scan</span>
-        </div>
-
-        <div
-          className={`nav-item ${activeTab === 'expiry' ? 'active' : ''}`}
-          onClick={() => setActiveTab('expiry')}
-        >
-          <AlertTriangle size={18} />
-          <span>Expiry & Alerts</span>
-        </div>
-
-        <div
-          className={`nav-item ${activeTab === 'csv' ? 'active' : ''}`}
-          onClick={() => setActiveTab('csv')}
-        >
-          <UploadCloud size={18} />
-          <span>CSV Bulk Import</span>
-        </div>
-
-        <div
-          className={`nav-item ${activeTab === 'pos' ? 'active' : ''}`}
-          onClick={() => setActiveTab('pos')}
-        >
-          <Layers size={18} />
-          <span>POS Integrations</span>
-        </div>
-
-        <div
-          className={`nav-item ${activeTab === 'surplus' ? 'active' : ''}`}
-          onClick={() => setActiveTab('surplus')}
-        >
-          <HeartHandshake size={18} />
-          <span>Surplus & NGOs</span>
-        </div>
-
-        <div
-          className={`nav-item ${activeTab === 'analytics' ? 'active' : ''}`}
-          onClick={() => setActiveTab('analytics')}
-        >
-          <BarChart3 size={18} />
-          <span>Sustainability & Impact</span>
-        </div>
-      </nav>
-
-      {/* Footer Info */}
-      <div style={{ padding: '16px', borderTop: '1px solid var(--border)', fontSize: '0.75rem', color: 'var(--gray-500)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-          <span style={{ fontWeight: 600, color: 'var(--gray-700)' }}>v1.0.0 • Production Release</span>
-          {onRefreshData && (
+            <div style={{ minWidth: 0 }}>
+              <div className="sidebar-brand-name">Food Waste Rescue</div>
+              <div className="sidebar-brand-sub">Surplus &amp; Inventory</div>
+            </div>
+          </div>
+          {onCloseMobile && (
             <button
-              onClick={onRefreshData}
-              title="Refresh All Database Data"
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--primary)' }}
+              type="button"
+              className="icon-btn icon-btn-sm sidebar-close-btn"
+              onClick={onCloseMobile}
+              aria-label="Close navigation menu"
             >
-              <RefreshCw size={14} />
+              <X size={18} />
             </button>
           )}
         </div>
-        <div>Strict Tenant Isolation • SQLite/Postgres</div>
-      </div>
-    </aside>
+
+        {/* Portal Mode Switch */}
+        <div className="sidebar-section">
+          <span className="sidebar-label">Portal Mode</span>
+          <div className="mode-switch" role="group" aria-label="Portal mode">
+            <button
+              type="button"
+              className={`mode-switch-btn ${isBusinessMode ? 'active' : ''}`}
+              aria-pressed={isBusinessMode}
+              onClick={() => handleModeSwitch('business')}
+            >
+              Business
+            </button>
+            <button
+              type="button"
+              className={`mode-switch-btn ${isNgoMode ? 'active' : ''}`}
+              aria-pressed={isNgoMode}
+              onClick={() => handleModeSwitch('ngo')}
+            >
+              NGO
+            </button>
+            <button
+              type="button"
+              className={`mode-switch-btn ${isSustainabilityMode ? 'active' : ''}`}
+              aria-pressed={isSustainabilityMode}
+              onClick={() => handleModeSwitch('sustainability')}
+            >
+              Impact
+            </button>
+          </div>
+        </div>
+
+        {/* Demo Tenant Switcher */}
+        <div className="sidebar-section">
+          <label htmlFor="tenant-context-select" className="sidebar-label">
+            Demo Tenant
+          </label>
+          <div className="tenant-select-wrap">
+            <span className="tenant-select-icon" aria-hidden="true">
+              <Building2 size={15} />
+            </span>
+            <select
+              id="tenant-context-select"
+              value={tenantSlug}
+              onChange={(e) => {
+                setTenantSlug(e.target.value);
+                onCloseMobile?.();
+              }}
+              className="tenant-select"
+            >
+              {TENANT_OPTIONS.map((opt) => (
+                <option key={opt.slug} value={opt.slug}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <span className="tenant-select-chevron" aria-hidden="true">
+              <ChevronDown size={15} />
+            </span>
+          </div>
+        </div>
+
+        {/* Primary Navigation Links */}
+        <nav className="sidebar-nav" aria-label="Workspace views">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            const showAlertBadge = item.id === 'expiry' && typeof alertCount === 'number' && alertCount > 0;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`nav-item ${isActive ? 'active' : ''}`}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => handleSelectTab(item.id)}
+              >
+                <Icon size={18} />
+                <span className="nav-item-label">{item.label}</span>
+                {showAlertBadge && (
+                  <span className="nav-item-badge" aria-label={`${alertCount} active alerts`}>
+                    {alertCount > 99 ? '99+' : alertCount}
+                  </span>
+                )}
+                {isActive && <span className="nav-active-dot" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Footer */}
+        <div className="sidebar-footer">
+          <div className="sidebar-footer-row">
+            <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>v1.0.0 • Production</span>
+            {onRefreshData && (
+              <button
+                type="button"
+                className="icon-btn icon-btn-sm"
+                onClick={onRefreshData}
+                title="Refresh workspace data"
+                aria-label="Refresh workspace data"
+              >
+                <RefreshCw size={14} />
+              </button>
+            )}
+          </div>
+          <span>Strict Tenant Isolation</span>
+        </div>
+      </aside>
+    </>
   );
 };

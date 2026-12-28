@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   Building2,
-  CheckCircle2,
   KeyRound,
   Lock,
   LogOut,
@@ -35,6 +35,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [businessType, setBusinessType] = useState<string>('SUPERMARKET');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,147 +88,152 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError(null);
   };
 
+  const initials = currentUser
+    ? currentUser.full_name
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() || '')
+        .join('')
+    : '';
+
   return (
-    <div className="modal-overlay">
-      <div className="modal-content" style={{ maxWidth: '440px' }}>
+    <div
+      className="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-content" style={{ maxWidth: '460px' }}>
         {/* Modal Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '8px',
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#fff',
-              }}
-            >
+        <div className="modal-header">
+          <div className="modal-title" id="auth-modal-title">
+            <span className="icon-square icon-square-sm icon-green" aria-hidden="true">
               <KeyRound size={18} />
-            </div>
-            <h3 style={{ fontSize: '1.125rem', fontWeight: 700, margin: 0, color: 'var(--gray-900)' }}>
-              {currentUser ? 'Active User Session' : 'Account Authentication'}
-            </h3>
+            </span>
+            <span>{currentUser ? 'Active User Session' : 'Account Authentication'}</span>
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--gray-500)' }}>
-            <X size={18} />
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm"
+            onClick={onClose}
+            aria-label="Close authentication modal"
+          >
+            <X size={16} />
           </button>
         </div>
 
         {currentUser ? (
-          /* Active Session View */
-          <div>
+          <div className="modal-body">
             <div
+              className="glass-card"
               style={{
-                background: '#f8fafc',
-                border: '1px solid var(--border)',
-                borderRadius: '8px',
                 padding: '16px',
-                marginBottom: '16px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-                <div
-                  style={{
-                    width: '40px',
-                    height: '40px',
-                    borderRadius: '50%',
-                    background: '#e0e7ff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#4338ca',
-                    fontWeight: 700,
-                  }}
-                >
-                  {currentUser.full_name.slice(0, 2).toUpperCase()}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div className="user-avatar" style={{ width: '44px', height: '44px', fontSize: '0.9rem' }}>
+                  {initials || 'U'}
                 </div>
-                <div>
-                  <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--gray-900)' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    className="font-heading"
+                    style={{ fontSize: '0.98rem', fontWeight: 600, color: 'var(--text-heading)' }}
+                  >
                     {currentUser.full_name}
                   </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>{currentUser.email}</div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }} className="truncate">
+                    {currentUser.email}
+                  </div>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem', padding: '6px 0', borderTop: '1px solid var(--border)' }}>
-                <span style={{ color: 'var(--gray-500)' }}>Assigned Role:</span>
-                <span className="badge badge-notice" style={{ fontSize: '0.6875rem' }}>
-                  {currentUser.role}
-                </span>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: '0.82rem',
+                  paddingTop: '10px',
+                  borderTop: '1px solid var(--card-border-subtle)',
+                }}
+              >
+                <span className="text-muted">Assigned Role</span>
+                <span className="chip chip-blue">{currentUser.role.replace(/_/g, ' ')}</span>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem', padding: '6px 0' }}>
-                <span style={{ color: 'var(--gray-500)' }}>Tenant ID:</span>
-                <span style={{ fontWeight: 600, fontSize: '0.75rem', color: 'var(--gray-700)' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: '0.82rem',
+                }}
+              >
+                <span className="text-muted">Tenant ID</span>
+                <span
+                  className="text-mono"
+                  style={{ fontWeight: 600, fontSize: '0.78rem', color: 'var(--text-secondary)' }}
+                >
                   {currentUser.tenant_id || 'Platform Admin'}
                 </span>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem', padding: '6px 0' }}>
-                <span style={{ color: 'var(--gray-500)' }}>Security:</span>
-                <span style={{ color: 'var(--success)', fontWeight: 600, fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <ShieldCheck size={14} /> Signed JWT Session Active
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: '0.82rem',
+                }}
+              >
+                <span className="text-muted">Security</span>
+                <span className="chip chip-green">
+                  <ShieldCheck size={13} /> Signed JWT Active
                 </span>
               </div>
             </div>
 
             <button
+              type="button"
               onClick={() => {
                 onLogout();
                 onClose();
               }}
               className="btn btn-secondary"
-              style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: 'var(--danger)' }}
+              style={{ width: '100%', color: 'var(--danger)' }}
             >
               <LogOut size={16} /> Sign Out of Account
             </button>
           </div>
         ) : (
-          /* Authentication / Registration Form */
-          <div>
+          <div className="modal-body">
             {/* Mode Selector Tabs */}
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', background: '#f1f5f9', padding: '4px', borderRadius: '8px' }}>
+            <div className="segmented-control" style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
               <button
                 type="button"
+                className={`segmented-btn ${mode === 'login' ? 'active' : ''}`}
+                style={{ justifyContent: 'center' }}
                 onClick={() => {
                   setMode('login');
                   setError(null);
-                }}
-                style={{
-                  flex: 1,
-                  padding: '8px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  fontWeight: 600,
-                  fontSize: '0.8125rem',
-                  cursor: 'pointer',
-                  background: mode === 'login' ? '#ffffff' : 'transparent',
-                  color: mode === 'login' ? 'var(--gray-900)' : 'var(--gray-500)',
-                  boxShadow: mode === 'login' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
                 }}
               >
                 Sign In
               </button>
               <button
                 type="button"
+                className={`segmented-btn ${mode === 'register' ? 'active' : ''}`}
+                style={{ justifyContent: 'center' }}
                 onClick={() => {
                   setMode('register');
                   setError(null);
-                }}
-                style={{
-                  flex: 1,
-                  padding: '8px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  fontWeight: 600,
-                  fontSize: '0.8125rem',
-                  cursor: 'pointer',
-                  background: mode === 'register' ? '#ffffff' : 'transparent',
-                  color: mode === 'register' ? 'var(--gray-900)' : 'var(--gray-500)',
-                  boxShadow: mode === 'register' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
                 }}
               >
                 Register Account
@@ -226,80 +241,78 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
 
             {error && (
-              <div
-                style={{
-                  padding: '10px 12px',
-                  background: 'var(--danger-bg)',
-                  color: 'var(--danger)',
-                  borderRadius: '6px',
-                  fontSize: '0.8125rem',
-                  marginBottom: '14px',
-                }}
-              >
-                {error}
+              <div className="banner banner-danger" role="alert">
+                <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                <span>{error}</span>
               </div>
             )}
 
             <form onSubmit={handleSubmit}>
               {mode === 'register' && (
                 <>
-                  <div style={{ marginBottom: '14px' }}>
-                    <label className="form-label">Full Name</label>
-                    <div style={{ position: 'relative' }}>
-                      <User
-                        size={16}
-                        color="var(--gray-400)"
-                        style={{ position: 'absolute', left: '10px', top: '10px' }}
-                      />
+                  <div className="form-group">
+                    <label htmlFor="auth-full-name" className="form-label">
+                      Full Name
+                    </label>
+                    <div className="input-icon-wrap">
+                      <span className="input-icon-left" aria-hidden="true">
+                        <User size={16} />
+                      </span>
                       <input
+                        id="auth-full-name"
                         type="text"
                         required
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         className="form-input"
-                        style={{ paddingLeft: '34px' }}
                         placeholder="Alex Morgan"
                       />
                     </div>
                   </div>
 
-                  <div style={{ marginBottom: '14px' }}>
-                    <label className="form-label">Assigned Role</label>
+                  <div className="form-group">
+                    <label htmlFor="auth-role" className="form-label">
+                      Assigned Role
+                    </label>
                     <select
+                      id="auth-role"
                       value={role}
                       onChange={(e) => setRole(e.target.value)}
                       className="form-select"
                     >
-                      <option value="STORE_MANAGER">Store Manager (Inventory & Surplus)</option>
-                      <option value="BUSINESS_OWNER">Business Owner (Executive & Reorders)</option>
-                      <option value="INVENTORY_STAFF">Inventory Staff (Receiving & POS)</option>
-                      <option value="RECIPIENT_NGO">Recipient NGO (Food Rescue & Claims)</option>
+                      <option value="STORE_MANAGER">Store Manager (Inventory &amp; Surplus)</option>
+                      <option value="BUSINESS_OWNER">Business Owner (Executive &amp; Reorders)</option>
+                      <option value="INVENTORY_STAFF">Inventory Staff (Receiving &amp; POS)</option>
+                      <option value="RECIPIENT_NGO">Recipient NGO (Food Rescue &amp; Claims)</option>
                     </select>
                   </div>
 
-                  <div style={{ marginBottom: '14px' }}>
-                    <label className="form-label">Organization / Business Name (Optional)</label>
-                    <div style={{ position: 'relative' }}>
-                      <Building2
-                        size={16}
-                        color="var(--gray-400)"
-                        style={{ position: 'absolute', left: '10px', top: '10px' }}
-                      />
+                  <div className="form-group">
+                    <label htmlFor="auth-tenant-name" className="form-label">
+                      Organization Name (Optional)
+                    </label>
+                    <div className="input-icon-wrap">
+                      <span className="input-icon-left" aria-hidden="true">
+                        <Building2 size={16} />
+                      </span>
                       <input
+                        id="auth-tenant-name"
                         type="text"
                         value={tenantName}
                         onChange={(e) => setTenantName(e.target.value)}
                         className="form-input"
-                        style={{ paddingLeft: '34px' }}
                         placeholder="Harbor Organic Market"
                       />
                     </div>
                   </div>
 
                   {tenantName && (
-                    <div style={{ marginBottom: '14px' }}>
-                      <label className="form-label">Business Type</label>
+                    <div className="form-group">
+                      <label htmlFor="auth-business-type" className="form-label">
+                        Business Type
+                      </label>
                       <select
+                        id="auth-business-type"
                         value={businessType}
                         onChange={(e) => setBusinessType(e.target.value)}
                         className="form-select"
@@ -316,43 +329,43 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </>
               )}
 
-              <div style={{ marginBottom: '14px' }}>
-                <label className="form-label">Email Address</label>
-                <div style={{ position: 'relative' }}>
-                  <Mail
-                    size={16}
-                    color="var(--gray-400)"
-                    style={{ position: 'absolute', left: '10px', top: '10px' }}
-                  />
+              <div className="form-group">
+                <label htmlFor="auth-email" className="form-label">
+                  Email Address
+                </label>
+                <div className="input-icon-wrap">
+                  <span className="input-icon-left" aria-hidden="true">
+                    <Mail size={16} />
+                  </span>
                   <input
+                    id="auth-email"
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="form-input"
-                    style={{ paddingLeft: '34px' }}
                     placeholder="name@business.example"
                   />
                 </div>
               </div>
 
-              <div style={{ marginBottom: '16px' }}>
-                <label className="form-label">Password {mode === 'register' && <span style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>(min. 8 characters)</span>}</label>
-                <div style={{ position: 'relative' }}>
-                  <Lock
-                    size={16}
-                    color="var(--gray-400)"
-                    style={{ position: 'absolute', left: '10px', top: '10px' }}
-                  />
+              <div className="form-group">
+                <label htmlFor="auth-password" className="form-label">
+                  Password {mode === 'register' && <span style={{ textTransform: 'none', fontWeight: 500 }}>(min. 8 characters)</span>}
+                </label>
+                <div className="input-icon-wrap">
+                  <span className="input-icon-left" aria-hidden="true">
+                    <Lock size={16} />
+                  </span>
                   <input
+                    id="auth-password"
                     type="password"
                     required
                     minLength={mode === 'register' ? 8 : 1}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="form-input"
-                    style={{ paddingLeft: '34px' }}
-                    placeholder="••••••••••••"
+                    placeholder="Enter password"
                   />
                 </div>
               </div>
@@ -361,7 +374,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="submit"
                 disabled={submitting}
                 className="btn btn-primary"
-                style={{ width: '100%', padding: '10px', fontSize: '0.875rem', fontWeight: 600 }}
+                style={{ width: '100%' }}
               >
                 {submitting
                   ? mode === 'login'
@@ -375,39 +388,54 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             {/* Quick Demo Credentials */}
             {mode === 'login' && (
-              <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border)' }}>
-                <span style={{ fontSize: '0.6875rem', fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase' }}>
+              <div
+                style={{
+                  marginTop: '8px',
+                  paddingTop: '14px',
+                  borderTop: '1px solid var(--card-border-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                }}
+              >
+                <span className="sidebar-label" style={{ padding: 0 }}>
                   Quick Demo Switcher
                 </span>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <button
                     type="button"
                     onClick={() => setDemoCredentials('green.grocer@example.com')}
-                    className="btn btn-secondary"
-                    style={{ textAlign: 'left', fontSize: '0.75rem', padding: '6px 10px', display: 'flex', justifyContent: 'space-between' }}
+                    className="btn btn-secondary btn-sm"
+                    style={{ width: '100%', justifyContent: 'space-between' }}
                   >
-                    <span>Green Grocer (Store Manager)</span>
-                    <span style={{ color: 'var(--gray-400)' }}>STORE_MANAGER</span>
+                    <span>Green Grocer</span>
+                    <span className="chip chip-blue" style={{ padding: '2px 8px', fontSize: '0.65rem' }}>
+                      STORE_MANAGER
+                    </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setDemoCredentials('artisan.bakery@example.com')}
-                    className="btn btn-secondary"
-                    style={{ textAlign: 'left', fontSize: '0.75rem', padding: '6px 10px', display: 'flex', justifyContent: 'space-between' }}
+                    className="btn btn-secondary btn-sm"
+                    style={{ width: '100%', justifyContent: 'space-between' }}
                   >
-                    <span>Artisan Bakery (Business Owner)</span>
-                    <span style={{ color: 'var(--gray-400)' }}>BUSINESS_OWNER</span>
+                    <span>Artisan Bakery</span>
+                    <span className="chip chip-orange" style={{ padding: '2px 8px', fontSize: '0.65rem' }}>
+                      BUSINESS_OWNER
+                    </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setDemoCredentials('foodbank@example.com')}
-                    className="btn btn-secondary"
-                    style={{ textAlign: 'left', fontSize: '0.75rem', padding: '6px 10px', display: 'flex', justifyContent: 'space-between' }}
+                    className="btn btn-secondary btn-sm"
+                    style={{ width: '100%', justifyContent: 'space-between' }}
                   >
-                    <span>Community Food Bank (NGO)</span>
-                    <span style={{ color: 'var(--gray-400)' }}>RECIPIENT_NGO</span>
+                    <span>Community Food Bank</span>
+                    <span className="chip chip-green" style={{ padding: '2px 8px', fontSize: '0.65rem' }}>
+                      RECIPIENT_NGO
+                    </span>
                   </button>
                 </div>
               </div>

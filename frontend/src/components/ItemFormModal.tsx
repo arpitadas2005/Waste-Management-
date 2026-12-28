@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AlertCircle, PackagePlus, Pencil, RefreshCw, X } from 'lucide-react';
 import { api } from '../services/api';
 import { CategorySummary, InventoryItem, InventoryItemCreatePayload } from '../types';
 
@@ -24,7 +25,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   const [unit, setUnit] = useState<string>(itemToEdit?.unit || 'units');
   const [costPerUnit, setCostPerUnit] = useState<string>(itemToEdit ? String(itemToEdit.cost_per_unit) : '2.50');
   const [sellingPrice, setSellingPrice] = useState<string>(itemToEdit?.selling_price ? String(itemToEdit.selling_price) : '');
-  
+
   const todayStr = new Date().toISOString().split('T')[0];
   const [purchaseDate, setPurchaseDate] = useState<string>(itemToEdit?.purchase_date || todayStr);
   const [expiryDate, setExpiryDate] = useState<string>(itemToEdit?.expiry_date || '');
@@ -34,6 +35,17 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
 
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Close modal on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose, submitting]);
 
   useEffect(() => {
     api.getCategories().then((cats) => {
@@ -108,24 +120,58 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   };
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-content">
-        <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '16px' }}>
-          {isEditing ? `Edit Item: ${itemToEdit?.name}` : 'Add New Inventory Item'}
-        </h3>
+    <div
+      className="modal-overlay"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !submitting) onClose();
+      }}
+    >
+      <div
+        className="modal-content"
+        style={{ maxWidth: '640px' }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="item-form-title"
+      >
+        <div className="modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0 }}>
+            <span className="icon-square icon-square-sm icon-blue" aria-hidden="true">
+              {isEditing ? <Pencil size={18} /> : <PackagePlus size={18} />}
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <h3 id="item-form-title" className="modal-title" style={{ display: 'block' }}>
+                {isEditing ? `Edit Item: ${itemToEdit?.name}` : 'Add New Inventory Item'}
+              </h3>
+              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                {isEditing ? 'Update lot specifications and expiry metadata.' : 'Register a new stock lot into the inventory ledger.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm"
+            onClick={onClose}
+            disabled={submitting}
+            aria-label="Close item form"
+          >
+            <X size={18} />
+          </button>
+        </div>
 
         {errorMsg && (
-          <div style={{ padding: '10px 14px', background: 'var(--danger-bg)', color: 'var(--danger)', borderRadius: '8px', marginBottom: '16px', fontSize: '0.8125rem' }}>
-            {errorMsg}
+          <div className="banner banner-danger" role="alert" style={{ marginBottom: 'var(--space-4)' }}>
+            <AlertCircle size={16} style={{ flexShrink: 0 }} />
+            <span>{errorMsg}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            {/* Item Name */}
-            <div className="form-group" style={{ gridColumn: 'span 2' }}>
-              <label className="form-label">Item Name *</label>
+          <div className="modal-body" style={{ gap: 'var(--space-3)' }}>
+            {/* Item Name (full width) */}
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="item-name" className="form-label">Item Name *</label>
               <input
+                id="item-name"
                 type="text"
                 required
                 value={name}
@@ -135,178 +181,212 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
               />
             </div>
 
-            {/* Category */}
-            <div className="form-group">
-              <label className="form-label">Food Category *</label>
-              <select
-                required
-                value={categoryId}
-                onChange={(e) => handleCategoryChange(e.target.value)}
-                className="form-select"
-              >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.perishability_tier})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Responsive 2-column grid (collapses cleanly to 1-col on narrow screens) */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: 'var(--space-3)',
+              }}
+            >
+              {/* Category */}
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="item-category" className="form-label">Food Category *</label>
+                <select
+                  id="item-category"
+                  required
+                  value={categoryId}
+                  onChange={(e) => handleCategoryChange(e.target.value)}
+                  className="form-select"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.perishability_tier})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            {/* Storage Requirement */}
-            <div className="form-group">
-              <label className="form-label">Storage Requirement *</label>
-              <select
-                value={storageReq}
-                onChange={(e) => setStorageReq(e.target.value)}
-                className="form-select"
-              >
-                <option value="REFRIGERATED">Refrigerated (0-4°C)</option>
-                <option value="FROZEN">Frozen (≤ -18°C)</option>
-                <option value="AMBIENT">Ambient (18-22°C)</option>
-                <option value="DRY_PANTRY">Dry Pantry</option>
-                <option value="CLIMATE_CONTROLLED">Climate Controlled</option>
-              </select>
-            </div>
+              {/* Storage Requirement */}
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="item-storage" className="form-label">Storage Requirement *</label>
+                <select
+                  id="item-storage"
+                  value={storageReq}
+                  onChange={(e) => setStorageReq(e.target.value)}
+                  className="form-select"
+                >
+                  <option value="REFRIGERATED">Refrigerated (0-4°C)</option>
+                  <option value="FROZEN">Frozen (≤ -18°C)</option>
+                  <option value="AMBIENT">Ambient (18-22°C)</option>
+                  <option value="DRY_PANTRY">Dry Pantry</option>
+                  <option value="CLIMATE_CONTROLLED">Climate Controlled</option>
+                </select>
+              </div>
 
-            {/* SKU */}
-            <div className="form-group">
-              <label className="form-label">SKU</label>
-              <input
-                type="text"
-                value={sku}
-                onChange={(e) => setSku(e.target.value)}
-                placeholder="e.g. PRD-STR-250"
-                className="form-input"
-              />
-            </div>
+              {/* SKU */}
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="item-sku" className="form-label">SKU</label>
+                <input
+                  id="item-sku"
+                  type="text"
+                  value={sku}
+                  onChange={(e) => setSku(e.target.value)}
+                  placeholder="e.g. PRD-STR-250"
+                  className="form-input"
+                />
+              </div>
 
-            {/* Barcode */}
-            <div className="form-group">
-              <label className="form-label">Barcode / UPC</label>
-              <input
-                type="text"
-                value={barcode}
-                onChange={(e) => setBarcode(e.target.value)}
-                placeholder="e.g. 012345678912"
-                className="form-input"
-              />
-            </div>
+              {/* Barcode */}
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="item-barcode" className="form-label">Barcode / UPC</label>
+                <input
+                  id="item-barcode"
+                  type="text"
+                  value={barcode}
+                  onChange={(e) => setBarcode(e.target.value)}
+                  placeholder="e.g. 012345678912"
+                  className="form-input"
+                />
+              </div>
 
-            {/* Initial Quantity (Only on create) */}
-            {!isEditing && (
-              <>
-                <div className="form-group">
-                  <label className="form-label">Initial Quantity *</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    min="0"
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                    className="form-input"
-                  />
-                </div>
+              {/* Initial Quantity (Only on create) */}
+              {!isEditing && (
+                <>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label htmlFor="item-quantity" className="form-label">Initial Quantity *</label>
+                    <input
+                      id="item-quantity"
+                      type="number"
+                      step="0.01"
+                      required
+                      min="0"
+                      value={quantity}
+                      onChange={(e) => setQuantity(e.target.value)}
+                      className="form-input"
+                    />
+                  </div>
 
-                <div className="form-group">
-                  <label className="form-label">Unit of Measure *</label>
-                  <select value={unit} onChange={(e) => setUnit(e.target.value)} className="form-select">
-                    <option value="units">units (each)</option>
-                    <option value="kg">kg (kilograms)</option>
-                    <option value="g">g (grams)</option>
-                    <option value="liters">liters</option>
-                    <option value="ml">ml (milliliters)</option>
-                    <option value="boxes">boxes</option>
-                    <option value="packs">packs</option>
-                  </select>
-                </div>
-              </>
-            )}
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label htmlFor="item-unit" className="form-label">Unit of Measure *</label>
+                    <select
+                      id="item-unit"
+                      value={unit}
+                      onChange={(e) => setUnit(e.target.value)}
+                      className="form-select"
+                    >
+                      <option value="units">units (each)</option>
+                      <option value="kg">kg (kilograms)</option>
+                      <option value="g">g (grams)</option>
+                      <option value="liters">liters</option>
+                      <option value="ml">ml (milliliters)</option>
+                      <option value="boxes">boxes</option>
+                      <option value="packs">packs</option>
+                    </select>
+                  </div>
+                </>
+              )}
 
-            {/* Cost Per Unit */}
-            <div className="form-group">
-              <label className="form-label">Cost per Unit ($) *</label>
-              <input
-                type="number"
-                step="0.01"
-                required
-                min="0"
-                value={costPerUnit}
-                onChange={(e) => setCostPerUnit(e.target.value)}
-                className="form-input"
-              />
-            </div>
+              {/* Cost Per Unit */}
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="item-cost" className="form-label">Cost per Unit ($) *</label>
+                <input
+                  id="item-cost"
+                  type="number"
+                  step="0.01"
+                  required
+                  min="0"
+                  value={costPerUnit}
+                  onChange={(e) => setCostPerUnit(e.target.value)}
+                  className="form-input"
+                />
+              </div>
 
-            {/* Selling Price */}
-            <div className="form-group">
-              <label className="form-label">Selling Price ($)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={sellingPrice}
-                onChange={(e) => setSellingPrice(e.target.value)}
-                placeholder="Optional"
-                className="form-input"
-              />
-            </div>
+              {/* Selling Price */}
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="item-price" className="form-label">Selling Price ($)</label>
+                <input
+                  id="item-price"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={sellingPrice}
+                  onChange={(e) => setSellingPrice(e.target.value)}
+                  placeholder="Optional"
+                  className="form-input"
+                />
+              </div>
 
-            {/* Purchase Date */}
-            <div className="form-group">
-              <label className="form-label">Purchase Date *</label>
-              <input
-                type="date"
-                required
-                value={purchaseDate}
-                onChange={(e) => setPurchaseDate(e.target.value)}
-                className="form-input"
-              />
-            </div>
+              {/* Purchase Date */}
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="item-purchase-date" className="form-label">Purchase Date *</label>
+                <input
+                  id="item-purchase-date"
+                  type="date"
+                  required
+                  value={purchaseDate}
+                  onChange={(e) => setPurchaseDate(e.target.value)}
+                  className="form-input"
+                />
+              </div>
 
-            {/* Expiry Date */}
-            <div className="form-group">
-              <label className="form-label">Expiry Date *</label>
-              <input
-                type="date"
-                required
-                value={expiryDate}
-                onChange={(e) => setExpiryDate(e.target.value)}
-                className="form-input"
-              />
-            </div>
+              {/* Expiry Date */}
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="item-expiry-date" className="form-label">Expiry Date *</label>
+                <input
+                  id="item-expiry-date"
+                  type="date"
+                  required
+                  value={expiryDate}
+                  onChange={(e) => setExpiryDate(e.target.value)}
+                  className="form-input"
+                />
+              </div>
 
-            {/* Batch / Lot */}
-            <div className="form-group">
-              <label className="form-label">Batch / Lot Number</label>
-              <input
-                type="text"
-                value={batchNumber}
-                onChange={(e) => setBatchNumber(e.target.value)}
-                placeholder="e.g. LOT-2026-OCT-1"
-                className="form-input"
-              />
-            </div>
+              {/* Batch / Lot */}
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="item-batch" className="form-label">Batch / Lot Number</label>
+                <input
+                  id="item-batch"
+                  type="text"
+                  value={batchNumber}
+                  onChange={(e) => setBatchNumber(e.target.value)}
+                  placeholder="e.g. LOT-2026-OCT-1"
+                  className="form-input"
+                />
+              </div>
 
-            {/* Storage Location */}
-            <div className="form-group">
-              <label className="form-label">Storage Location</label>
-              <input
-                type="text"
-                value={storageLocation}
-                onChange={(e) => setStorageLocation(e.target.value)}
-                placeholder="e.g. Walk-in Cooler Shelf 2"
-                className="form-input"
-              />
+              {/* Storage Location */}
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="item-location" className="form-label">Storage Location</label>
+                <input
+                  id="item-location"
+                  type="text"
+                  value={storageLocation}
+                  onChange={(e) => setStorageLocation(e.target.value)}
+                  placeholder="e.g. Walk-in Cooler Shelf 2"
+                  className="form-input"
+                />
+              </div>
             </div>
           </div>
 
           {/* Action buttons */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '20px' }}>
+          <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Saving...' : isEditing ? 'Update Item' : 'Create Inventory Item'}
+              {submitting ? (
+                <>
+                  <RefreshCw size={15} className="spin" />
+                  Saving...
+                </>
+              ) : isEditing ? (
+                'Update Item'
+              ) : (
+                'Create Inventory Item'
+              )}
             </button>
           </div>
         </form>

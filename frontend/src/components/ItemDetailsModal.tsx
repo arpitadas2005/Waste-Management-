@@ -1,15 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   AlertTriangle,
-  ArrowDownRight,
-  ArrowUpRight,
-  Boxes,
   Brain,
   CheckCircle2,
-  Clock,
   History,
   RefreshCw,
-  Sparkles,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -50,6 +46,17 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [adjustError, setAdjustError] = useState<string | null>(null);
   const [adjustSuccess, setAdjustSuccess] = useState<string | null>(null);
+
+  // Close modal on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose, isSubmitting]);
 
   const loadTransactions = async () => {
     setLoadingTransactions(true);
@@ -132,260 +139,462 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
     }
   };
 
+  const getRiskChipClass = (tier?: string) => {
+    if (tier === 'CRITICAL') return 'chip chip-red';
+    if (tier === 'HIGH') return 'chip chip-orange';
+    if (tier === 'MEDIUM') return 'chip chip-amber';
+    return 'chip chip-green';
+  };
+
   return (
-    <div className="modal-overlay">
-      <div className="modal-content" style={{ maxWidth: '750px' }}>
+    <div
+      className="modal-overlay"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isSubmitting) onClose();
+      }}
+    >
+      <div
+        className="modal-content"
+        style={{ maxWidth: '780px' }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="item-details-title"
+      >
         {/* Modal Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--gray-900)' }}>{item.name}</h3>
-              <span className={`badge ${item.days_to_expiry <= 2 ? 'badge-critical' : 'badge-fresh'}`}>
+        <div className="modal-header" style={{ alignItems: 'flex-start' }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+              <h3 id="item-details-title" className="modal-title">
+                {item.name}
+              </h3>
+              <span className={`chip ${item.days_to_expiry <= 2 ? 'chip-red' : 'chip-green'}`}>
                 {item.status}
               </span>
             </div>
-            <p style={{ fontSize: '0.8125rem', color: 'var(--gray-500)' }}>
-              Category: {item.category?.name || 'Uncategorized'} • Storage: {item.storage_requirement}
+            <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: 4 }}>
+              Category: {item.category?.name || 'Uncategorized'} • Storage: {item.storage_requirement.replace(/_/g, ' ')}
             </p>
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--gray-500)' }}>
-            <X size={20} />
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm"
+            onClick={onClose}
+            aria-label="Close item details"
+          >
+            <X size={18} />
           </button>
         </div>
 
-        {/* Item Specifications Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', background: 'var(--gray-50)', padding: '14px', borderRadius: '10px', border: '1px solid var(--border)', marginBottom: '20px' }}>
-          <div>
-            <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--gray-500)', textTransform: 'uppercase' }}>Current Stock</span>
-            <div style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--primary)' }}>
-              {item.current_quantity} {item.unit}
-            </div>
-          </div>
-
-          <div>
-            <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--gray-500)', textTransform: 'uppercase' }}>SKU / Barcode</span>
-            <div style={{ fontSize: '0.8125rem', fontWeight: 600 }}>{item.sku || 'N/A'}</div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>{item.barcode || 'No barcode'}</div>
-          </div>
-
-          <div>
-            <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--gray-500)', textTransform: 'uppercase' }}>Expiry Horizon</span>
-            <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: item.days_to_expiry <= 2 ? 'var(--danger)' : 'var(--gray-900)' }}>
-              {item.expiry_date}
-            </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>{item.days_to_expiry.toFixed(1)} days remaining</div>
-          </div>
-
-          <div>
-            <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--gray-500)', textTransform: 'uppercase' }}>Storage Location</span>
-            <div style={{ fontSize: '0.8125rem' }}>{item.storage_location || 'General'}</div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>Batch: {item.batch_number || 'None'}</div>
-          </div>
-        </div>
-
-        {/* AI Demand Forecast & Waste-Risk Intelligence Panel */}
-        <div
-          style={{
-            border: '1px solid #c7d2fe',
-            background: 'linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)',
-            borderRadius: '10px',
-            padding: '16px',
-            marginBottom: '20px',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Brain size={18} color="#4f46e5" />
-              <h4 style={{ fontSize: '0.875rem', fontWeight: 700, color: '#312e81', margin: 0 }}>
-                AI Demand Forecasting & Waste Risk Intelligence
-              </h4>
-            </div>
-            {loadingAi && (
-              <span style={{ fontSize: '0.75rem', color: '#4f46e5', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <RefreshCw size={12} className="spin" /> Analyzing ML inference...
-              </span>
-            )}
-          </div>
-
-          {aiError ? (
-            <div style={{ fontSize: '0.75rem', color: 'var(--danger)', padding: '6px 10px', background: 'var(--danger-bg)', borderRadius: '6px' }}>
-              {aiError}
-            </div>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
-              {/* 7-Day Demand Forecast */}
-              <div style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid #e0e7ff' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: '#6366f1', textTransform: 'uppercase' }}>
-                    Predicted 7-Day Demand
-                  </span>
-                  <TrendingUp size={14} color="#4f46e5" />
-                </div>
-                <div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#1e1b4b' }}>
-                  {forecast ? `${forecast.predicted_7d_demand.toFixed(1)} ${forecast.unit}` : 'Analyzing...'}
-                </div>
-                <div style={{ fontSize: '0.6875rem', color: '#64748b', marginTop: '4px' }}>
-                  Model: {forecast?.model_name || 'Champion RF/Ridge Regressor'}
-                </div>
+        <div className="modal-body" style={{ gap: 'var(--space-4)' }}>
+          {/* Item KPI / Metadata Pills Grid */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              gap: 'var(--space-3)',
+            }}
+          >
+            <div
+              style={{
+                background: 'var(--card-bg-strong)',
+                border: '1px solid var(--card-border)',
+                borderRadius: 'var(--radius-sm)',
+                padding: 'var(--space-3)',
+              }}
+            >
+              <span className="form-label" style={{ marginBottom: 4 }}>Current Stock</span>
+              <div className="font-heading text-mono" style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--primary-text)' }}>
+                {item.current_quantity}{' '}
+                <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-secondary)' }}>{item.unit}</span>
               </div>
+            </div>
 
-              {/* Waste-Risk Tier */}
-              <div style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid #e0e7ff' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: '#6366f1', textTransform: 'uppercase' }}>
-                    Waste Risk Assessment
-                  </span>
-                  <AlertTriangle size={14} color={wasteRisk?.risk_tier === 'CRITICAL' ? '#ef4444' : '#f59e0b'} />
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span
-                    className={`badge ${
-                      wasteRisk?.risk_tier === 'CRITICAL'
-                        ? 'badge-critical'
-                        : wasteRisk?.risk_tier === 'HIGH'
-                        ? 'badge-warning'
-                        : 'badge-fresh'
-                    }`}
-                    style={{ fontSize: '0.75rem', fontWeight: 700 }}
-                  >
-                    {wasteRisk?.risk_tier || 'EVALUATING'}
-                  </span>
-                  <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#475569' }}>
-                    {wasteRisk ? `${wasteRisk.expected_surplus.toFixed(1)} ${wasteRisk.unit} expected surplus` : ''}
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.6875rem', color: '#64748b', marginTop: '4px' }}>
-                  Value at Risk: ${wasteRisk ? wasteRisk.value_at_risk.toFixed(2) : '0.00'}
-                </div>
+            <div
+              style={{
+                background: 'var(--card-bg-strong)',
+                border: '1px solid var(--card-border)',
+                borderRadius: 'var(--radius-sm)',
+                padding: 'var(--space-3)',
+              }}
+            >
+              <span className="form-label" style={{ marginBottom: 4 }}>SKU / Barcode</span>
+              <div className="text-mono" style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-heading)' }}>
+                {item.sku || 'N/A'}
               </div>
+              <div className="text-mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                {item.barcode || 'No barcode'}
+              </div>
+            </div>
 
-              {/* Recommended Action */}
-              <div style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid #e0e7ff', gridColumn: '1 / -1' }}>
-                <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: '#6366f1', textTransform: 'uppercase' }}>
-                  Actionable Recommendation
+            <div
+              style={{
+                background: 'var(--card-bg-strong)',
+                border: '1px solid var(--card-border)',
+                borderRadius: 'var(--radius-sm)',
+                padding: 'var(--space-3)',
+              }}
+            >
+              <span className="form-label" style={{ marginBottom: 4 }}>Expiry Horizon</span>
+              <div
+                className="text-mono"
+                style={{
+                  fontSize: '0.85rem',
+                  fontWeight: 700,
+                  color: item.days_to_expiry <= 2 ? 'var(--danger)' : 'var(--text-heading)',
+                }}
+              >
+                {item.expiry_date}
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                {item.days_to_expiry.toFixed(1)} days remaining
+              </div>
+            </div>
+
+            <div
+              style={{
+                background: 'var(--card-bg-strong)',
+                border: '1px solid var(--card-border)',
+                borderRadius: 'var(--radius-sm)',
+                padding: 'var(--space-3)',
+              }}
+            >
+              <span className="form-label" style={{ marginBottom: 4 }}>Storage Location</span>
+              <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-heading)' }}>
+                {item.storage_location || 'General'}
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                Batch: {item.batch_number || 'None'}
+              </div>
+            </div>
+          </div>
+
+          {/* AI Demand Forecast & Waste-Risk Intelligence Panel */}
+          <div
+            style={{
+              background: 'rgba(237, 233, 254, 0.42)',
+              border: '1px solid var(--purple-border)',
+              borderRadius: 'var(--radius-card)',
+              padding: 'var(--space-4)',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 'var(--space-2)',
+                marginBottom: 'var(--space-3)',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+                <span className="icon-square icon-square-sm icon-purple" aria-hidden="true">
+                  <Brain size={16} />
                 </span>
-                <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#1e293b', marginTop: '2px' }}>
-                  {wasteRisk?.recommended_action
-                    ? wasteRisk.recommended_action.replace(/_/g, ' ')
-                    : 'Maintain regular FIFO stock monitoring'}
-                </div>
+                <h4 className="card-title" style={{ fontSize: '0.92rem' }}>
+                  AI Demand Forecasting &amp; Waste Risk Intelligence
+                </h4>
               </div>
-            </div>
-          )}
-        </div>
-
-        {/* Stock Adjustment Section */}
-        <div style={{ border: '1px solid var(--border)', borderRadius: '10px', padding: '16px', marginBottom: '24px' }}>
-          <h4 style={{ fontSize: '0.875rem', fontWeight: 700, marginBottom: '8px' }}>Adjust Physical Stock (Immutable Ledger)</h4>
-          
-          {adjustError && (
-            <div style={{ padding: '8px 12px', background: 'var(--danger-bg)', color: 'var(--danger)', borderRadius: '6px', fontSize: '0.75rem', marginBottom: '10px' }}>
-              {adjustError}
-            </div>
-          )}
-
-          {adjustSuccess && (
-            <div style={{ padding: '8px 12px', background: 'var(--success-bg)', color: 'var(--success)', borderRadius: '6px', fontSize: '0.75rem', marginBottom: '10px' }}>
-              {adjustSuccess}
-            </div>
-          )}
-
-          <form onSubmit={handleStockAdjustment} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px', alignItems: 'flex-end' }}>
-            <div>
-              <label className="form-label">Action</label>
-              <select value={adjustmentType} onChange={(e) => setAdjustmentType(e.target.value)} className="form-select">
-                <option value="RESTOCK">Restock (+)</option>
-                <option value="POS_SALE">Point of Sale (-)</option>
-                <option value="MANUAL_ADJUSTMENT">Manual (+/-)</option>
-                <option value="SPOILAGE_DISCARD">Spoilage / Expired (-)</option>
-                <option value="DONATION_HOLD">Donation Hold (-)</option>
-              </select>
+              {loadingAi && (
+                <span className="chip chip-purple">
+                  <RefreshCw size={12} className="spin" />
+                  Analyzing ML inference...
+                </span>
+              )}
             </div>
 
-            <div>
-              <label className="form-label">Delta ({item.unit})</label>
-              <input
-                type="number"
-                step="0.01"
-                required
-                value={quantityDelta}
-                onChange={(e) => setQuantityDelta(e.target.value)}
-                className="form-input"
-              />
-            </div>
-
-            <div style={{ gridColumn: 'span 2' }}>
-              <label className="form-label">Audit Reason</label>
-              <input
-                type="text"
-                required
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                className="form-input"
-              />
-            </div>
-
-            <div>
-              <button type="submit" disabled={isSubmitting} className="btn btn-primary" style={{ width: '100%' }}>
-                {isSubmitting ? 'Adjusting...' : 'Commit Adjustment'}
-              </button>
-            </div>
-          </form>
-        </div>
-
-        {/* Transaction History Ledger */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <h4 style={{ fontSize: '0.875rem', fontWeight: 700 }}>Double-Entry Transaction History ({transactions.length})</h4>
-            <button onClick={loadTransactions} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--primary)', fontSize: '0.75rem' }}>
-              Refresh History
-            </button>
-          </div>
-
-          <div className="table-container" style={{ maxHeight: '220px', overflowY: 'auto' }}>
-            {loadingTransactions ? (
-              <div style={{ textAlign: 'center', padding: '20px', color: 'var(--gray-500)', fontSize: '0.8125rem' }}>
-                Loading ledger entries...
-              </div>
-            ) : transactions.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '20px', color: 'var(--gray-500)', fontSize: '0.8125rem' }}>
-                No transaction records found for this item.
+            {aiError ? (
+              <div className="banner banner-danger" role="alert">
+                <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                <span>{aiError}</span>
               </div>
             ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Timestamp</th>
-                    <th>Type</th>
-                    <th>Delta</th>
-                    <th>Balance</th>
-                    <th>Reason</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {transactions.map((tx) => (
-                    <tr key={tx.id}>
-                      <td style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>
-                        {new Date(tx.created_at).toLocaleString()}
-                      </td>
-                      <td>
-                        <span className="badge badge-notice" style={{ fontSize: '0.6875rem' }}>{tx.transaction_type}</span>
-                      </td>
-                      <td style={{ fontWeight: 700, fontSize: '0.8125rem', color: tx.quantity_change >= 0 ? 'var(--success)' : 'var(--danger)' }}>
-                        {tx.quantity_change > 0 ? `+${tx.quantity_change}` : tx.quantity_change}
-                      </td>
-                      <td style={{ fontSize: '0.75rem' }}>
-                        {tx.quantity_before} → <strong>{tx.quantity_after}</strong>
-                      </td>
-                      <td style={{ fontSize: '0.75rem', color: 'var(--gray-700)' }}>
-                        {tx.reason || '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                  gap: 'var(--space-3)',
+                }}
+              >
+                {/* 7-Day Demand Forecast */}
+                <div
+                  style={{
+                    background: 'rgba(255, 255, 255, 0.78)',
+                    border: '1px solid var(--card-border)',
+                    borderRadius: 'var(--radius-sm)',
+                    padding: 'var(--space-3)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span className="form-label" style={{ color: 'var(--purple)' }}>Predicted 7-Day Demand</span>
+                    <TrendingUp size={15} color="var(--purple)" aria-hidden="true" />
+                  </div>
+                  <div className="font-heading text-mono" style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-heading)' }}>
+                    {forecast ? `${forecast.predicted_7d_demand.toFixed(1)} ${forecast.unit}` : 'Analyzing...'}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                    Model: {forecast?.model_name || 'Champion RF/Ridge Regressor'}
+                  </div>
+                </div>
+
+                {/* Waste-Risk Tier */}
+                <div
+                  style={{
+                    background: 'rgba(255, 255, 255, 0.78)',
+                    border: '1px solid var(--card-border)',
+                    borderRadius: 'var(--radius-sm)',
+                    padding: 'var(--space-3)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span className="form-label" style={{ color: 'var(--purple)' }}>Waste Risk Assessment</span>
+                    <AlertTriangle
+                      size={15}
+                      color={wasteRisk?.risk_tier === 'CRITICAL' ? 'var(--danger-solid)' : 'var(--warning-solid)'}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span className={getRiskChipClass(wasteRisk?.risk_tier)}>
+                      {wasteRisk?.risk_tier || 'EVALUATING'}
+                    </span>
+                    {wasteRisk && (
+                      <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                        {wasteRisk.expected_surplus.toFixed(1)} {wasteRisk.unit} expected surplus
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 6 }}>
+                    Value at Risk: ${wasteRisk ? wasteRisk.value_at_risk.toFixed(2) : '0.00'}
+                  </div>
+                </div>
+
+                {/* Recommended Action */}
+                <div
+                  style={{
+                    background: 'rgba(255, 255, 255, 0.78)',
+                    border: '1px solid var(--card-border)',
+                    borderRadius: 'var(--radius-sm)',
+                    padding: 'var(--space-3)',
+                    gridColumn: '1 / -1',
+                  }}
+                >
+                  <span className="form-label" style={{ color: 'var(--purple)' }}>Actionable Recommendation</span>
+                  <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-heading)', marginTop: 4 }}>
+                    {wasteRisk?.recommended_action
+                      ? wasteRisk.recommended_action.replace(/_/g, ' ')
+                      : 'Maintain regular FIFO stock monitoring'}
+                  </div>
+                </div>
+              </div>
             )}
           </div>
+
+          {/* Stock Adjustment Section */}
+          <div
+            style={{
+              background: 'var(--card-bg-strong)',
+              border: '1px solid var(--card-border)',
+              borderRadius: 'var(--radius-card)',
+              padding: 'var(--space-4)',
+            }}
+          >
+            <h4 className="card-title" style={{ fontSize: '0.92rem', marginBottom: 'var(--space-3)' }}>
+              Adjust Physical Stock (Immutable Ledger)
+            </h4>
+
+            {adjustError && (
+              <div className="banner banner-danger" role="alert" style={{ marginBottom: 'var(--space-3)' }}>
+                <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                <span>{adjustError}</span>
+              </div>
+            )}
+
+            {adjustSuccess && (
+              <div className="banner banner-success" role="status" style={{ marginBottom: 'var(--space-3)' }}>
+                <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+                <span>{adjustSuccess}</span>
+              </div>
+            )}
+
+            <form
+              onSubmit={handleStockAdjustment}
+              style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+            >
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                  gap: 'var(--space-3)',
+                }}
+              >
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="adjust-action" className="form-label">Action</label>
+                  <select
+                    id="adjust-action"
+                    value={adjustmentType}
+                    onChange={(e) => setAdjustmentType(e.target.value)}
+                    className="form-select"
+                  >
+                    <option value="RESTOCK">Restock (+)</option>
+                    <option value="POS_SALE">Point of Sale (-)</option>
+                    <option value="MANUAL_ADJUSTMENT">Manual (+/-)</option>
+                    <option value="SPOILAGE_DISCARD">Spoilage / Expired (-)</option>
+                    <option value="DONATION_HOLD">Donation Hold (-)</option>
+                  </select>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="adjust-delta" className="form-label">Delta ({item.unit})</label>
+                  <input
+                    id="adjust-delta"
+                    type="number"
+                    step="0.01"
+                    required
+                    value={quantityDelta}
+                    onChange={(e) => setQuantityDelta(e.target.value)}
+                    className="form-input"
+                  />
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 'var(--space-3)',
+                  alignItems: 'flex-end',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div className="form-group" style={{ marginBottom: 0, flex: '1 1 240px', minWidth: 0 }}>
+                  <label htmlFor="adjust-reason" className="form-label">Audit Reason</label>
+                  <input
+                    id="adjust-reason"
+                    type="text"
+                    required
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    className="form-input"
+                  />
+                </div>
+
+                <button type="submit" disabled={isSubmitting} className="btn btn-primary">
+                  {isSubmitting ? (
+                    <>
+                      <RefreshCw size={15} className="spin" />
+                      Adjusting...
+                    </>
+                  ) : (
+                    'Commit Adjustment'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Transaction History Ledger */}
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 'var(--space-2)',
+                marginBottom: 'var(--space-2)',
+                flexWrap: 'wrap',
+              }}
+            >
+              <h4 className="card-title" style={{ fontSize: '0.92rem' }}>
+                <History size={16} aria-hidden="true" />
+                Double-Entry Transaction History ({transactions.length})
+              </h4>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={loadTransactions}
+                disabled={loadingTransactions}
+                aria-label="Refresh transaction history"
+              >
+                <RefreshCw size={13} className={loadingTransactions ? 'spin' : undefined} />
+                Refresh History
+              </button>
+            </div>
+
+            <div
+              className="table-scroll"
+              style={{
+                maxHeight: '240px',
+                overflowY: 'auto',
+                background: 'rgba(255, 255, 255, 0.56)',
+                border: '1px solid var(--card-border)',
+                borderRadius: 'var(--radius-sm)',
+              }}
+            >
+              {loadingTransactions ? (
+                <div style={{ padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div className="skeleton skeleton-line" />
+                  <div className="skeleton skeleton-line" style={{ width: '88%' }} />
+                  <div className="skeleton skeleton-line" style={{ width: '76%' }} />
+                </div>
+              ) : transactions.length === 0 ? (
+                <div className="empty-state" style={{ padding: 'var(--space-6) var(--space-4)' }}>
+                  <p className="empty-state-title" style={{ fontSize: '0.9rem' }}>No transactions yet</p>
+                  <p className="empty-state-desc">
+                    No ledger entries have been recorded for this inventory item.
+                  </p>
+                </div>
+              ) : (
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Timestamp</th>
+                      <th>Type</th>
+                      <th>Delta</th>
+                      <th>Balance</th>
+                      <th>Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {transactions.map((tx) => (
+                      <tr key={tx.id}>
+                        <td className="text-mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                          {new Date(tx.created_at).toLocaleString()}
+                        </td>
+                        <td>
+                          <span className="chip chip-blue" style={{ fontSize: '0.68rem' }}>
+                            {tx.transaction_type}
+                          </span>
+                        </td>
+                        <td
+                          className="text-mono"
+                          style={{
+                            fontWeight: 700,
+                            fontSize: '0.8125rem',
+                            color: tx.quantity_change >= 0 ? 'var(--success)' : 'var(--danger)',
+                          }}
+                        >
+                          {tx.quantity_change > 0 ? `+${tx.quantity_change}` : tx.quantity_change}
+                        </td>
+                        <td className="text-mono" style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                          {tx.quantity_before} → <strong>{tx.quantity_after}</strong>
+                        </td>
+                        <td style={{ fontSize: '0.76rem', color: 'var(--text-primary)' }}>
+                          {tx.reason || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Modal Footer */}
+        <div className="modal-footer">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            Close
+          </button>
         </div>
       </div>
     </div>

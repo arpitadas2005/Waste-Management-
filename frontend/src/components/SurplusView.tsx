@@ -1,41 +1,36 @@
 import React, { useState, useEffect } from 'react';
 import {
-  HeartHandshake,
-  Plus,
-  Search,
-  Filter,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  MapPin,
-  ShieldCheck,
   AlertTriangle,
-  Truck,
-  Building,
-  RefreshCw,
-  Eye,
   Award,
   Bell,
-  Check,
-  ChevronRight,
-  Package,
+  Building,
+  Building2,
   Calendar,
-  Phone,
-  AlertCircle,
-  CheckCheck,
-  Navigation,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Clock,
+  Filter,
+  HeartHandshake,
+  MapPin,
+  Package,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Truck,
+  X,
+  XCircle,
 } from 'lucide-react';
 import {
   SurplusListing,
   SurplusClaim,
-  NgoMatchRecommendation,
   SurplusMatchesResponse,
   NgoProfile,
   SurplusNotification,
   InventoryItem,
-  PickupSchedule,
-  PickupScheduleCreatePayload,
-  PickupScheduleReschedulePayload,
 } from '../types';
 import { api } from '../services/api';
 
@@ -43,6 +38,43 @@ interface SurplusViewProps {
   currentTenantId?: string;
   userRole?: string;
 }
+
+const getSurplusStatusChip = (status: string): string => {
+  const s = (status || '').toUpperCase();
+  if (s === 'AVAILABLE' || s === 'PENDING' || s === 'REQUESTED' || s === 'APPROVED' || s === 'READY_FOR_PICKUP') {
+    return 'chip chip-green';
+  }
+  if (s === 'COMPLETED' || s === 'PICKED_UP' || s === 'ACCEPTED' || s === 'COLLECTED') {
+    return 'chip chip-blue';
+  }
+  if (s === 'RESERVED' || s === 'RESCHEDULED') {
+    return 'chip chip-amber';
+  }
+  if (s === 'CANCELLED' || s === 'REJECTED' || s === 'EXPIRED' || s === 'MISSED') {
+    return 'chip chip-red';
+  }
+  return 'chip chip-slate';
+};
+
+const getStorageChip = (storage: string): string => {
+  const s = (storage || '').toUpperCase();
+  if (s === 'REFRIGERATED') return 'chip chip-blue';
+  if (s === 'FROZEN') return 'chip chip-purple';
+  return 'chip chip-slate';
+};
+
+const formatRelativeTime = (iso?: string): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return d.toLocaleDateString();
+};
 
 export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userRole }) => {
   // Mode selection: 'donor' (Business View) or 'ngo' (NGO Marketplace)
@@ -55,6 +87,8 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [storageFilter, setStorageFilter] = useState<string>('');
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [tablePage, setTablePage] = useState<number>(1);
+  const pageSize = 8;
 
   // Matching Engine Modal State
   const [matchingListing, setMatchingListing] = useState<SurplusListing | null>(null);
@@ -118,11 +152,27 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
     setTimeout(() => setBannerMessage(null), 5000);
   };
 
+  // Close topmost modal or popover on Escape
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (reschedulingClaim) setReschedulingClaim(null);
+      else if (schedulingClaim) setSchedulingClaim(null);
+      else if (showProfileModal) setShowProfileModal(false);
+      else if (showCreateModal) setShowCreateModal(false);
+      else if (claimingListing) setClaimingListing(null);
+      else if (claimsListing) setClaimsListing(null);
+      else if (matchingListing) setMatchingListing(null);
+      else if (showNotifications) setShowNotifications(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [reschedulingClaim, schedulingClaim, showProfileModal, showCreateModal, claimingListing, claimsListing, matchingListing, showNotifications]);
+
   // 1. Load Listings & Data
   const loadData = async () => {
     setLoading(true);
     try {
-      // Load listings
       const res = await api.listSurplusListings({
         status: statusFilter || undefined,
         storage_requirement: storageFilter || undefined,
@@ -130,12 +180,11 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
       });
       setListings(res.data);
       setTotalListings(res.pagination.total);
+      setTablePage(1);
 
-      // Load inventory items for the listing creator
       const invRes = await api.listInventory({ size: 100 });
       setInventoryItems(invRes.data);
 
-      // Load my claims (for NGO portal)
       try {
         const claims = await api.getMyClaims();
         setMyClaims(claims);
@@ -143,7 +192,6 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
         // Not an NGO or unauthenticated
       }
 
-      // Load notifications
       try {
         const notifs = await api.getSurplusNotifications();
         setNotifications(notifs);
@@ -160,7 +208,7 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
 
   useEffect(() => {
     loadData();
-  }, [statusFilter, storageFilter, viewMode]);
+  }, [statusFilter, storageFilter, viewMode, currentTenantId, userRole]);
 
   // Set default available_until to tomorrow 18:00
   useEffect(() => {
@@ -514,272 +562,235 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
     }
   };
 
-  // Active / selected item helper
   const selectedItemData = inventoryItems.find((i) => i.id === selectedItemId);
+  const unreadNotifCount = notifications.filter((n) => !n.is_read).length;
+
+  // Derived Donor KPIs (100% real data)
+  const activeEarmarked = listings.filter((l) => l.status === 'AVAILABLE' || l.status === 'RESERVED').length;
+  const totalPendingClaims = listings.reduce((acc, l) => acc + (l.claims_count || 0), 0);
+  const completedDispatches = listings.filter((l) => l.status === 'COMPLETED').length;
+  const imminentExpiry = listings.filter((l) => l.days_to_expiry <= 1 && l.status === 'AVAILABLE').length;
+
+  // Donor Table Pagination
+  const totalPages = Math.max(1, Math.ceil(listings.length / pageSize));
+  const safePage = Math.min(tablePage, totalPages);
+  const pagedListings = listings.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const availableMarketplaceListings = listings.filter(
+    (l) => l.status === 'AVAILABLE' && l.remaining_claimable_quantity > 0
+  );
 
   return (
-    <div className="surplus-container" style={{ padding: '24px', maxWidth: '1400px', margin: '0 auto' }}>
+    <div className="page-stack surplus-container">
       {/* Toast Alert Banner */}
       {bannerMessage && (
         <div
-          style={{
-            marginBottom: '16px',
-            padding: '12px 16px',
-            borderRadius: '8px',
-            background: bannerMessage.type === 'success' ? '#ECFDF5' : '#FEF2F2',
-            color: bannerMessage.type === 'success' ? '#065F46' : '#991B1B',
-            border: `1px solid ${bannerMessage.type === 'success' ? '#A7F3D0' : '#FECACA'}`,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
+          className={`banner ${bannerMessage.type === 'success' ? 'banner-success' : 'banner-danger'}`}
+          role="status"
+          style={{ justifyContent: 'space-between' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
             {bannerMessage.type === 'success' ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
             <span>{bannerMessage.text}</span>
           </div>
           <button
+            type="button"
+            className="card-arrow-btn"
+            aria-label="Dismiss message"
             onClick={() => setBannerMessage(null)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
           >
-            ×
+            <X size={16} />
           </button>
         </div>
       )}
 
-      {/* Main Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <HeartHandshake size={28} color="var(--primary)" />
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--gray-900)' }}>
-              Surplus Redistribution & NGO Matching
-            </h1>
-          </div>
-          <p style={{ color: 'var(--gray-500)', fontSize: '0.875rem', marginTop: '4px' }}>
-            Milestone 3 — Connect retail surplus food inventory to verified community pantries, soup kitchens, and charities.
+      {/* Compact Action Header */}
+      <div className="page-header">
+        <div className="page-header-text">
+          <p className="page-subtitle">
+            Connect retail surplus food inventory to verified community pantries, soup kitchens, and charities.
           </p>
         </div>
 
-        {/* Action Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          {/* Persona Switcher (Donor vs NGO Marketplace) */}
-          <div style={{ display: 'flex', background: 'var(--gray-100)', padding: '4px', borderRadius: '8px' }}>
+        <div className="page-actions">
+          {/* Persona Switcher */}
+          <div className="segmented-control" role="tablist" aria-label="Surplus portal mode">
             <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'donor'}
               onClick={() => setViewMode('donor')}
-              style={{
-                padding: '6px 14px',
-                borderRadius: '6px',
-                border: 'none',
-                cursor: 'pointer',
-                fontWeight: 600,
-                fontSize: '0.8125rem',
-                background: viewMode === 'donor' ? '#ffffff' : 'transparent',
-                color: viewMode === 'donor' ? 'var(--primary)' : 'var(--gray-600)',
-                boxShadow: viewMode === 'donor' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-              }}
+              className={`segmented-btn ${viewMode === 'donor' ? 'active' : ''}`}
             >
-              🏢 Business Donor View
+              <Building2 size={14} /> Donor View
             </button>
             <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'ngo'}
               onClick={() => setViewMode('ngo')}
-              style={{
-                padding: '6px 14px',
-                borderRadius: '6px',
-                border: 'none',
-                cursor: 'pointer',
-                fontWeight: 600,
-                fontSize: '0.8125rem',
-                background: viewMode === 'ngo' ? '#ffffff' : 'transparent',
-                color: viewMode === 'ngo' ? 'var(--primary)' : 'var(--gray-600)',
-                boxShadow: viewMode === 'ngo' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-              }}
+              className={`segmented-btn ${viewMode === 'ngo' ? 'active' : ''}`}
             >
-              🍲 NGO Rescue Marketplace
+              <HeartHandshake size={14} /> NGO Marketplace
             </button>
           </div>
 
-          {/* Notifications Button */}
-          <div style={{ position: 'relative' }}>
+          {/* Notifications Popover */}
+          <div className="kpi-menu-wrap">
             <button
+              type="button"
               onClick={() => setShowNotifications(!showNotifications)}
-              className="btn btn-secondary"
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px' }}
+              className="icon-btn bell-btn"
+              aria-label="Toggle surplus notifications"
+              aria-expanded={showNotifications}
               title="Surplus Notifications"
             >
               <Bell size={16} />
-              {notifications.filter((n) => !n.is_read).length > 0 && (
-                <span
-                  style={{
-                    background: '#EF4444',
-                    color: '#ffffff',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    borderRadius: '9999px',
-                    padding: '1px 6px',
-                  }}
-                >
-                  {notifications.filter((n) => !n.is_read).length}
-                </span>
-              )}
+              {unreadNotifCount > 0 && <span className="bell-badge">{unreadNotifCount}</span>}
             </button>
 
-            {/* Notification Popover */}
             {showNotifications && (
               <div
-                style={{
-                  position: 'absolute',
-                  right: 0,
-                  top: '42px',
-                  width: '320px',
-                  background: '#ffffff',
-                  boxShadow: '0 10px 25px -5px rgba(0,0,0,0.15)',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border)',
-                  zIndex: 50,
-                  maxHeight: '380px',
-                  overflowY: 'auto',
-                }}
+                className="popover-menu"
+                style={{ width: '320px', maxWidth: 'calc(100vw - 32px)', maxHeight: '380px', overflowY: 'auto', padding: 0 }}
               >
-                <div style={{ padding: '12px', borderBottom: '1px solid var(--border)', fontWeight: 600, fontSize: '0.875rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>Surplus Alerts & Events</span>
-                  {notifications.some((n) => !n.is_read) && (
+                <div
+                  className="popover-header"
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', marginBottom: 0 }}
+                >
+                  <span style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text-heading)' }}>
+                    Surplus Alerts &amp; Events
+                  </span>
+                  {unreadNotifCount > 0 && (
                     <button
+                      type="button"
                       onClick={handleMarkAllRead}
-                      style={{ fontSize: '0.75rem', color: 'var(--primary)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 500 }}
+                      style={{ fontSize: '0.72rem', color: 'var(--primary)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
                     >
                       Mark all read
                     </button>
                   )}
                 </div>
                 {notifications.length === 0 ? (
-                  <div style={{ padding: '16px', textAlign: 'center', color: 'var(--gray-400)', fontSize: '0.8125rem' }}>
-                    No notifications yet.
+                  <div className="empty-state" style={{ padding: '24px 16px' }}>
+                    <div className="empty-state-title" style={{ fontSize: '0.84rem' }}>No notifications yet</div>
                   </div>
                 ) : (
-                  notifications.map((n) => (
-                    <div
-                      key={n.id}
-                      onClick={async () => {
-                        if (!n.is_read) {
-                          await api.markNotificationRead(n.id);
-                          setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, is_read: true } : item)));
-                        }
-                      }}
-                      style={{
-                        padding: '10px 12px',
-                        borderBottom: '1px solid var(--border)',
-                        background: n.is_read ? '#ffffff' : '#F0FDF4',
-                        cursor: n.is_read ? 'default' : 'pointer',
-                      }}
-                    >
-                      <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--gray-900)' }}>{n.title}</div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--gray-600)', marginTop: '2px' }}>{n.message}</div>
-                      <div style={{ fontSize: '0.6875rem', color: 'var(--gray-400)', marginTop: '4px' }}>
-                        {new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </div>
-                    </div>
-                  ))
+                  <div style={{ padding: '6px' }}>
+                    {notifications.map((n) => (
+                      <button
+                        type="button"
+                        key={n.id}
+                        className="popover-item"
+                        style={{
+                          flexDirection: 'column',
+                          alignItems: 'flex-start',
+                          gap: '2px',
+                          background: n.is_read ? 'transparent' : 'var(--success-bg)',
+                        }}
+                        onClick={async () => {
+                          if (!n.is_read) {
+                            await api.markNotificationRead(n.id);
+                            setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, is_read: true } : item)));
+                          }
+                        }}
+                      >
+                        <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-heading)' }}>{n.title}</div>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontWeight: 400 }}>{n.message}</div>
+                        <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{formatRelativeTime(n.created_at)}</div>
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
           </div>
 
-          {/* Action Trigger based on mode */}
           {viewMode === 'donor' ? (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="btn btn-primary"
-              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-            >
-              <Plus size={16} />
-              <span>Create Surplus Listing</span>
+            <button type="button" onClick={() => setShowCreateModal(true)} className="btn btn-primary btn-sm">
+              <Plus size={15} /> Create Surplus Listing
             </button>
           ) : (
-            <button
-              onClick={handleOpenNgoProfile}
-              className="btn btn-secondary"
-              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-            >
-              <Building size={16} />
-              <span>Configure NGO Capabilities</span>
+            <button type="button" onClick={handleOpenNgoProfile} className="btn btn-secondary btn-sm">
+              <Building size={15} /> NGO Capabilities
             </button>
           )}
 
           <button
+            type="button"
             onClick={loadData}
-            className="btn btn-secondary"
+            className="icon-btn"
+            aria-label="Refresh surplus listings"
             title="Refresh Listings"
-            style={{ padding: '8px 12px' }}
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
 
-      {/* Metrics Row (for Donor View) */}
+      {/* Donor KPI Row */}
       {viewMode === 'donor' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '24px' }}>
-          <div className="card" style={{ padding: '16px', borderLeft: '4px solid var(--primary)' }}>
-            <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', textTransform: 'uppercase', fontWeight: 600 }}>
-              Active Donations Earmarked
+        <div className="grid-kpi">
+          <div className="kpi-card">
+            <div className="kpi-card-top">
+              <div className="icon-square icon-blue">
+                <Package size={20} />
+              </div>
             </div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--gray-900)', marginTop: '4px' }}>
-              {listings.filter((l) => l.status === 'AVAILABLE' || l.status === 'RESERVED').length}
-            </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--primary)', marginTop: '4px' }}>
-              Stock protected from oversubscription
-            </div>
-          </div>
-
-          <div className="card" style={{ padding: '16px', borderLeft: '4px solid #F59E0B' }}>
-            <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', textTransform: 'uppercase', fontWeight: 600 }}>
-              Pending NGO Claims
-            </div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--gray-900)', marginTop: '4px' }}>
-              {listings.reduce((acc, l) => acc + (l.claims_count || 0), 0)}
-            </div>
-            <div style={{ fontSize: '0.75rem', color: '#D97706', marginTop: '4px' }}>
-              Awaiting donor review & handover
+            <div>
+              <div className="kpi-value">{activeEarmarked.toLocaleString()}</div>
+              <div className="kpi-label">Active Donations Earmarked</div>
             </div>
           </div>
 
-          <div className="card" style={{ padding: '16px', borderLeft: '4px solid #10B981' }}>
-            <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', textTransform: 'uppercase', fontWeight: 600 }}>
-              Completed Handover Dispatches
+          <div className="kpi-card">
+            <div className="kpi-card-top">
+              <div className="icon-square icon-orange">
+                <Clock size={20} />
+              </div>
             </div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--gray-900)', marginTop: '4px' }}>
-              {listings.filter((l) => l.status === 'COMPLETED').length}
-            </div>
-            <div style={{ fontSize: '0.75rem', color: '#059669', marginTop: '4px' }}>
-              Ledger verified stock deductions
+            <div>
+              <div className="kpi-value">{totalPendingClaims.toLocaleString()}</div>
+              <div className="kpi-label">Pending NGO Claims</div>
             </div>
           </div>
 
-          <div className="card" style={{ padding: '16px', borderLeft: '4px solid #EF4444' }}>
-            <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', textTransform: 'uppercase', fontWeight: 600 }}>
-              Imminent Expiry (&lt; 24h)
+          <div className="kpi-card">
+            <div className="kpi-card-top">
+              <div className="icon-square icon-green">
+                <CheckCircle2 size={20} />
+              </div>
             </div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--gray-900)', marginTop: '4px' }}>
-              {listings.filter((l) => l.days_to_expiry <= 1 && l.status === 'AVAILABLE').length}
+            <div>
+              <div className="kpi-value">{completedDispatches.toLocaleString()}</div>
+              <div className="kpi-label">Completed Dispatches</div>
             </div>
-            <div style={{ fontSize: '0.75rem', color: '#DC2626', marginTop: '4px' }}>
-              Critical priority rescue batches
+          </div>
+
+          <div className="kpi-card">
+            <div className="kpi-card-top">
+              <div className="icon-square icon-red">
+                <AlertTriangle size={20} />
+              </div>
+            </div>
+            <div>
+              <div className="kpi-value">{imminentExpiry.toLocaleString()}</div>
+              <div className="kpi-label">Imminent Expiry (&lt; 24h)</div>
             </div>
           </div>
         </div>
       )}
 
       {/* Filter Toolbar */}
-      <div className="card" style={{ padding: '16px', marginBottom: '24px' }}>
-        <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: '220px' }}>
-            <Filter size={16} color="var(--gray-500)" />
+      <div className="card" style={{ padding: '14px 18px' }}>
+        <div style={{ display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 200px', maxWidth: '280px' }}>
+            <Filter size={16} color="var(--text-muted)" />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="form-select"
-              style={{ fontSize: '0.8125rem' }}
+              aria-label="Filter listings by status"
             >
               <option value="">All Statuses</option>
               <option value="AVAILABLE">Available for Rescue</option>
@@ -789,13 +800,15 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
             </select>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: '220px' }}>
-            <span style={{ fontSize: '0.8125rem', color: 'var(--gray-600)', fontWeight: 500 }}>Storage:</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 200px', maxWidth: '280px' }}>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>
+              Storage:
+            </span>
             <select
               value={storageFilter}
               onChange={(e) => setStorageFilter(e.target.value)}
               className="form-select"
-              style={{ fontSize: '0.8125rem' }}
+              aria-label="Filter listings by storage requirement"
             >
               <option value="">All Storage Modes</option>
               <option value="AMBIENT">Ambient / Dry</option>
@@ -804,7 +817,7 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
             </select>
           </div>
 
-          <div style={{ marginLeft: 'auto', fontSize: '0.8125rem', color: 'var(--gray-500)' }}>
+          <div style={{ marginLeft: 'auto', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
             Showing <strong>{listings.length}</strong> of <strong>{totalListings}</strong> listings
           </div>
         </div>
@@ -812,175 +825,194 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
 
       {/* Listings Section */}
       {viewMode === 'donor' ? (
-        /* DONOR TABLE VIEW */
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)', fontWeight: 600, color: 'var(--gray-900)' }}>
-            My Active Surplus Donation Batches
+        <div className="table-card">
+          <div className="table-card-header">
+            <h3 className="card-title">Active Surplus Donation Batches</h3>
+            <div className="card-arrow-group">
+              <button
+                type="button"
+                className="card-arrow-btn"
+                aria-label="Previous page"
+                disabled={safePage <= 1}
+                onClick={() => setTablePage((p) => Math.max(1, p - 1))}
+              >
+                <ChevronsLeft size={16} />
+              </button>
+              <button
+                type="button"
+                className="card-arrow-btn"
+                aria-label="Next page"
+                disabled={safePage >= totalPages}
+                onClick={() => setTablePage((p) => Math.min(totalPages, p + 1))}
+              >
+                <ChevronsRight size={16} />
+              </button>
+            </div>
           </div>
+
           {loading ? (
-            <div style={{ padding: '40px', textAlign: 'center', color: 'var(--gray-500)' }}>
-              Loading surplus listings...
+            <div style={{ padding: '16px 20px 24px', display: 'flex', flexDirection: 'column', gap: '10px' }} aria-busy="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="skeleton skeleton-line" style={{ height: '42px' }} />
+              ))}
             </div>
           ) : listings.length === 0 ? (
-            <div style={{ padding: '40px', textAlign: 'center', color: 'var(--gray-500)' }}>
-              <Package size={40} style={{ margin: '0 auto 12px', opacity: 0.4 }} />
-              <div>No surplus listings found.</div>
-              <p style={{ fontSize: '0.8125rem', marginTop: '4px' }}>
+            <div className="empty-state">
+              <div className="empty-state-icon">
+                <Package size={24} />
+              </div>
+              <div className="empty-state-title">No surplus listings found</div>
+              <p className="empty-state-desc">
                 Create a surplus listing from your inventory stock to match with eligible recipient NGOs.
               </p>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>
+                <Plus size={14} /> Create Surplus Listing
+              </button>
             </div>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ background: 'var(--gray-50)', textAlign: 'left', borderBottom: '1px solid var(--border)' }}>
-                    <th style={{ padding: '12px 16px' }}>Item & Title</th>
-                    <th style={{ padding: '12px 16px' }}>Category</th>
-                    <th style={{ padding: '12px 16px' }}>Earmarked / Available</th>
-                    <th style={{ padding: '12px 16px' }}>Expiry & Urgency</th>
-                    <th style={{ padding: '12px 16px' }}>Storage</th>
-                    <th style={{ padding: '12px 16px' }}>Status</th>
-                    <th style={{ padding: '12px 16px', textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listings.map((listing) => (
-                    <tr key={listing.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={{ padding: '12px 16px' }}>
-                        <div style={{ fontWeight: 600, color: 'var(--gray-900)' }}>
-                          {listing.title || listing.product_name}
-                        </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>
-                          Product: {listing.product_name} • SKU: {listing.sku || 'N/A'}
-                        </div>
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <span className="badge badge-secondary">{listing.category_name}</span>
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <div style={{ fontWeight: 600 }}>
-                          {listing.remaining_claimable_quantity} / {listing.quantity} {listing.unit}
-                        </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>
-                          {listing.claims_count} active claims
-                        </div>
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <Clock size={14} color={listing.days_to_expiry <= 1 ? '#EF4444' : '#6B7280'} />
-                          <span
-                            style={{
-                              fontSize: '0.8125rem',
-                              fontWeight: 600,
-                              color: listing.days_to_expiry <= 1 ? '#EF4444' : 'inherit',
-                            }}
-                          >
-                            {listing.days_to_expiry <= 0
-                              ? 'Expires today'
-                              : `${listing.days_to_expiry.toFixed(0)} days left`}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>
-                          {listing.expiry_date}
-                        </div>
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <span
-                          style={{
-                            fontSize: '0.75rem',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            background: listing.storage_requirement === 'REFRIGERATED' ? '#DBEAFE' : '#F3F4F6',
-                            color: listing.storage_requirement === 'REFRIGERATED' ? '#1E40AF' : '#374151',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {listing.storage_requirement}
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <span
-                          style={{
-                            fontSize: '0.75rem',
-                            padding: '3px 8px',
-                            borderRadius: '9999px',
-                            fontWeight: 600,
-                            background:
-                              listing.status === 'AVAILABLE'
-                                ? '#D1FAE5'
-                                : listing.status === 'RESERVED'
-                                ? '#FEF3C7'
-                                : listing.status === 'COMPLETED'
-                                ? '#E0E7FF'
-                                : '#FEE2E2',
-                            color:
-                              listing.status === 'AVAILABLE'
-                                ? '#065F46'
-                                : listing.status === 'RESERVED'
-                                ? '#92400E'
-                                : listing.status === 'COMPLETED'
-                                ? '#3730A3'
-                                : '#991B1B',
-                          }}
-                        >
-                          {listing.status}
-                        </span>
-                      </td>
-                      <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                          {/* NGO Match Engine Button */}
-                          <button
-                            onClick={() => handleOpenMatches(listing)}
-                            className="btn btn-secondary"
-                            style={{ fontSize: '0.75rem', padding: '4px 10px', display: 'flex', alignItems: 'center', gap: '4px' }}
-                            title="Calculate AI NGO Matches"
-                          >
-                            <Award size={14} color="#D97706" />
-                            <span>Matches</span>
-                          </button>
-
-                          {/* Review Claims Button */}
-                          <button
-                            onClick={() => handleOpenClaims(listing)}
-                            className="btn btn-secondary"
-                            style={{ fontSize: '0.75rem', padding: '4px 10px', display: 'flex', alignItems: 'center', gap: '4px' }}
-                            title="Review NGO Claims & Handover"
-                          >
-                            <Truck size={14} />
-                            <span>Claims ({listing.claims_count})</span>
-                          </button>
-
-                          {/* Cancel Listing Button */}
-                          {listing.status === 'AVAILABLE' && (
-                            <button
-                              onClick={() => handleCancelListing(listing.id)}
-                              className="btn btn-secondary"
-                              style={{ fontSize: '0.75rem', padding: '4px 8px', color: '#EF4444' }}
-                              title="Cancel Listing & Release Stock"
-                            >
-                              <XCircle size={14} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
+            <>
+              <div className="table-scroll" style={{ padding: '0 12px 10px' }}>
+                <table className="data-table data-table-pill" style={{ fontSize: '0.8rem' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ minWidth: '210px', padding: '6px 10px' }}>Item &amp; Title</th>
+                      <th style={{ padding: '6px 8px' }}>Qty</th>
+                      <th style={{ padding: '6px 8px' }}>Expiry</th>
+                      <th style={{ padding: '6px 8px' }}>Storage</th>
+                      <th style={{ padding: '6px 8px' }}>Status</th>
+                      <th style={{ textAlign: 'right', padding: '6px 10px', whiteSpace: 'nowrap' }}>Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {pagedListings.map((listing) => (
+                      <tr key={listing.id}>
+                        <td style={{ padding: '10px 10px', minWidth: '210px', maxWidth: '290px' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--text-heading)', lineHeight: 1.3 }}>
+                            {listing.title || listing.product_name}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '3px', fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                            <span>{listing.category_name}</span>
+                            <span>·</span>
+                            <span>SKU: {listing.sku || 'N/A'}</span>
+                          </div>
+                        </td>
+                        <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--text-heading)' }}>
+                            {listing.remaining_claimable_quantity} / {listing.quantity} {listing.unit}
+                          </div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                            {listing.claims_count} claims
+                          </div>
+                        </td>
+                        <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <Clock size={13} color={listing.days_to_expiry <= 1 ? 'var(--danger)' : 'var(--text-muted)'} />
+                            <span
+                              style={{
+                                fontSize: '0.78rem',
+                                fontWeight: 600,
+                                color: listing.days_to_expiry <= 1 ? 'var(--danger)' : 'var(--text-primary)',
+                              }}
+                            >
+                              {Number(listing.days_to_expiry) <= 0
+                                ? 'Today'
+                                : `${Number(listing.days_to_expiry).toFixed(0)}d left`}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{listing.expiry_date}</div>
+                        </td>
+                        <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
+                          <span className={getStorageChip(listing.storage_requirement)} style={{ fontSize: '0.68rem', padding: '3px 8px' }}>
+                            {listing.storage_requirement}
+                          </span>
+                        </td>
+                        <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
+                          <span className={getSurplusStatusChip(listing.status)} style={{ fontSize: '0.68rem', padding: '3px 8px' }}>
+                            {listing.status}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right', padding: '10px 10px', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'inline-flex', justifyContent: 'flex-end', alignItems: 'center', gap: '5px' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenMatches(listing)}
+                              className="btn btn-secondary btn-sm"
+                              style={{ padding: '5px 9px', fontSize: '0.72rem', gap: '4px' }}
+                              title="Calculate AI NGO Matches"
+                            >
+                              <Award size={13} color="var(--orange)" /> Matches
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenClaims(listing)}
+                              className="btn btn-secondary btn-sm"
+                              style={{ padding: '5px 9px', fontSize: '0.72rem', gap: '4px' }}
+                              title="Review NGO Claims & Handover"
+                            >
+                              <Truck size={13} /> Claims ({listing.claims_count})
+                            </button>
+                            {listing.status === 'AVAILABLE' && (
+                              <button
+                                type="button"
+                                onClick={() => handleCancelListing(listing.id)}
+                                className="icon-btn icon-btn-sm"
+                                style={{ color: 'var(--danger)' }}
+                                aria-label={`Cancel listing ${listing.title || listing.product_name}`}
+                                title="Cancel Listing & Release Stock"
+                              >
+                                <XCircle size={14} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {totalPages > 1 && (
+                <div className="pagination">
+                  <span className="pagination-info">
+                    Page {safePage} of {totalPages} · {listings.length} listings
+                  </span>
+                  <div className="pagination-controls">
+                    <button
+                      type="button"
+                      className="page-btn"
+                      disabled={safePage <= 1}
+                      onClick={() => setTablePage((p) => Math.max(1, p - 1))}
+                    >
+                      <ChevronLeft size={14} /> Prev
+                    </button>
+                    <button
+                      type="button"
+                      className="page-btn"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setTablePage((p) => Math.min(totalPages, p + 1))}
+                    >
+                      Next <ChevronRight size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
       ) : (
         /* NGO RESCUE MARKETPLACE VIEW */
-        <div>
-          {/* My Claims Tracker Section */}
+        <div className="page-stack">
+          {/* My Claims Tracker */}
           {myClaims.length > 0 && (
-            <div className="card" style={{ padding: '16px', marginBottom: '24px', background: '#F8FAFC' }}>
-              <div style={{ fontWeight: 600, color: 'var(--gray-900)', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Truck size={18} color="var(--primary)" />
-                <span>My Active Rescue Claims & Collections ({myClaims.length})</span>
+            <div className="card">
+              <div className="card-header">
+                <h3 className="card-title">
+                  <div className="icon-square icon-square-sm icon-blue">
+                    <Truck size={16} />
+                  </div>
+                  My Active Rescue Claims ({myClaims.length})
+                </h3>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: '14px' }}>
                 {myClaims.map((claim) => {
                   const sched = claim.pickup_schedule;
                   const isScheduled = !!sched;
@@ -991,137 +1023,90 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   return (
                     <div
                       key={claim.id}
-                      style={{
-                        background: '#ffffff',
-                        border: '1px solid var(--border)',
-                        borderRadius: '8px',
-                        padding: '14px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                      }}
+                      className="glass-card"
+                      style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px', background: 'var(--card-bg-strong)' }}
                     >
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                          <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{claim.listing_title}</div>
-                          <span
-                            style={{
-                              fontSize: '0.6875rem',
-                              padding: '2px 6px',
-                              borderRadius: '4px',
-                              fontWeight: 700,
-                              background:
-                                claim.status === 'APPROVED' || claim.status === 'READY_FOR_PICKUP'
-                                  ? '#D1FAE5'
-                                  : claim.status === 'REQUESTED' || claim.status === 'PENDING'
-                                  ? '#FEF3C7'
-                                  : claim.status === 'PICKED_UP'
-                                  ? '#DBEAFE'
-                                  : claim.status === 'COMPLETED'
-                                  ? '#E0E7FF'
-                                  : '#FEE2E2',
-                              color:
-                                claim.status === 'APPROVED' || claim.status === 'READY_FOR_PICKUP'
-                                  ? '#065F46'
-                                  : claim.status === 'REQUESTED' || claim.status === 'PENDING'
-                                  ? '#92400E'
-                                  : claim.status === 'PICKED_UP'
-                                  ? '#1E40AF'
-                                  : claim.status === 'COMPLETED'
-                                  ? '#3730A3'
-                                  : '#991B1B',
-                            }}
-                          >
-                            {claim.status}
-                          </span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                        <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-heading)' }}>
+                          {claim.listing_title}
                         </div>
-
-                        <div style={{ fontSize: '0.8125rem', color: 'var(--gray-700)', marginTop: '4px' }}>
-                          Claimed: <strong>{claim.claimed_quantity} {claim.unit}</strong>
-                        </div>
-
-                        {/* Milestone Tracker Mini Bar */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', margin: '8px 0', fontSize: '0.6875rem' }}>
-                          <span style={{ color: isScheduled ? '#059669' : '#94A3B8', fontWeight: isScheduled ? 600 : 400, display: 'flex', alignItems: 'center', gap: '2px' }}>
-                            <CheckCircle2 size={12} color={isScheduled ? '#059669' : '#94A3B8'} /> Sched
-                          </span>
-                          <span style={{ color: '#CBD5E1' }}>→</span>
-                          <span style={{ color: isReady ? '#059669' : '#94A3B8', fontWeight: isReady ? 600 : 400, display: 'flex', alignItems: 'center', gap: '2px' }}>
-                            <CheckCircle2 size={12} color={isReady ? '#059669' : '#94A3B8'} /> Ready
-                          </span>
-                          <span style={{ color: '#CBD5E1' }}>→</span>
-                          <span style={{ color: isCollected ? '#059669' : '#94A3B8', fontWeight: isCollected ? 600 : 400, display: 'flex', alignItems: 'center', gap: '2px' }}>
-                            <CheckCircle2 size={12} color={isCollected ? '#059669' : '#94A3B8'} /> Collected
-                          </span>
-                          <span style={{ color: '#CBD5E1' }}>→</span>
-                          <span style={{ color: isCompleted ? '#059669' : '#94A3B8', fontWeight: isCompleted ? 600 : 400, display: 'flex', alignItems: 'center', gap: '2px' }}>
-                            <CheckCircle2 size={12} color={isCompleted ? '#059669' : '#94A3B8'} /> Done
-                          </span>
-                        </div>
-
-                        {/* Logistics Window details */}
-                        {sched ? (
-                          <div style={{ background: '#F1F5F9', padding: '6px 8px', borderRadius: '4px', marginTop: '6px', fontSize: '0.75rem' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--gray-800)', fontWeight: 500 }}>
-                              <Calendar size={12} />
-                              <span>{sched.pickup_date} ({new Date(sched.pickup_start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {new Date(sched.pickup_end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})</span>
-                            </div>
-                            {sched.driver_name && (
-                              <div style={{ color: 'var(--gray-600)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <Truck size={12} /> {sched.vehicle_type || 'Vehicle'} • {sched.driver_name} {sched.driver_phone ? `(${sched.driver_phone})` : ''}
-                              </div>
-                            )}
-                            {sched.rescheduled_count > 0 && (
-                              <div style={{ color: '#D97706', marginTop: '2px', fontSize: '0.6875rem' }}>
-                                ↻ Rescheduled ({sched.rescheduled_count}x): {sched.rescheduled_reason}
-                              </div>
-                            )}
-                          </div>
-                        ) : claim.pickup_time ? (
-                          <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', marginTop: '2px' }}>
-                            Proposed: {new Date(claim.pickup_time).toLocaleString()}
-                          </div>
-                        ) : null}
-
-                        {claim.rejection_reason && (
-                          <div style={{ fontSize: '0.75rem', color: '#DC2626', marginTop: '4px' }}>
-                            Reason: {claim.rejection_reason}
-                          </div>
-                        )}
+                        <span className={getSurplusStatusChip(claim.status)}>{claim.status}</span>
                       </div>
 
-                      {/* Action Triggers for NGO */}
-                      <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'flex-end' }}>
-                        {/* If approved or requested, NGO can schedule pickup */}
+                      <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                        Claimed: <strong style={{ color: 'var(--text-heading)' }}>{claim.claimed_quantity} {claim.unit}</strong>
+                      </div>
+
+                      {/* Milestone Tracker Bar */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', fontSize: '0.7rem' }}>
+                        {[
+                          { label: 'Sched', done: isScheduled },
+                          { label: 'Ready', done: isReady },
+                          { label: 'Collected', done: isCollected },
+                          { label: 'Done', done: isCompleted },
+                        ].map((step, idx, arr) => (
+                          <React.Fragment key={step.label}>
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                                color: step.done ? 'var(--success)' : 'var(--text-muted)',
+                                fontWeight: step.done ? 700 : 500,
+                              }}
+                            >
+                              <CheckCircle2 size={12} /> {step.label}
+                            </span>
+                            {idx < arr.length - 1 && <span style={{ color: 'var(--text-muted)' }}>›</span>}
+                          </React.Fragment>
+                        ))}
+                      </div>
+
+                      {sched ? (
+                        <div className="banner banner-info" style={{ padding: '8px 10px', flexDirection: 'column', alignItems: 'flex-start', gap: '2px', fontSize: '0.75rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}>
+                            <Calendar size={12} />
+                            <span>
+                              {sched.pickup_date} ({new Date(sched.pickup_start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} – {new Date(sched.pickup_end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+                            </span>
+                          </div>
+                          {sched.driver_name && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <Truck size={12} /> {sched.vehicle_type || 'Vehicle'} · {sched.driver_name} {sched.driver_phone ? `(${sched.driver_phone})` : ''}
+                            </div>
+                          )}
+                          {sched.rescheduled_count > 0 && (
+                            <div style={{ color: 'var(--warning)', fontWeight: 600 }}>
+                              Rescheduled ({sched.rescheduled_count}x): {sched.rescheduled_reason}
+                            </div>
+                          )}
+                        </div>
+                      ) : claim.pickup_time ? (
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                          Proposed: {new Date(claim.pickup_time).toLocaleString()}
+                        </div>
+                      ) : null}
+
+                      {claim.rejection_reason && (
+                        <div style={{ fontSize: '0.74rem', color: 'var(--danger)', fontWeight: 500 }}>
+                          Reason: {claim.rejection_reason}
+                        </div>
+                      )}
+
+                      <div style={{ marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid var(--table-sep)', display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'flex-end' }}>
                         {!sched && (claim.status === 'APPROVED' || claim.status === 'REQUESTED' || claim.status === 'ACCEPTED') && (
-                          <button
-                            onClick={() => handleOpenSchedule(claim)}
-                            className="btn btn-primary"
-                            style={{ fontSize: '0.75rem', padding: '4px 8px', display: 'flex', alignItems: 'center', gap: '4px' }}
-                          >
-                            <Calendar size={12} /> Schedule Pickup
+                          <button type="button" onClick={() => handleOpenSchedule(claim)} className="btn btn-primary btn-sm">
+                            <Calendar size={13} /> Schedule Pickup
                           </button>
                         )}
-
-                        {/* If scheduled, NGO can reschedule */}
                         {sched && sched.status !== 'COMPLETED' && sched.status !== 'CANCELLED' && (
-                          <button
-                            onClick={() => handleOpenReschedule(claim)}
-                            className="btn btn-secondary"
-                            style={{ fontSize: '0.75rem', padding: '4px 8px', display: 'flex', alignItems: 'center', gap: '4px' }}
-                          >
-                            <RefreshCw size={12} /> Reschedule
+                          <button type="button" onClick={() => handleOpenReschedule(claim)} className="btn btn-secondary btn-sm">
+                            <RefreshCw size={13} /> Reschedule
                           </button>
                         )}
-
-                        {/* If ready for collection, NGO can confirm collected */}
                         {(sched?.status === 'READY_FOR_COLLECTION' || claim.status === 'READY_FOR_PICKUP') && (
-                          <button
-                            onClick={() => handleConfirmCollection(claim.id)}
-                            className="btn btn-primary"
-                            style={{ fontSize: '0.75rem', padding: '4px 8px', background: '#0284C7', display: 'flex', alignItems: 'center', gap: '4px' }}
-                          >
-                            <Truck size={12} /> Confirm Collected
+                          <button type="button" onClick={() => handleConfirmCollection(claim.id)} className="btn btn-primary btn-sm">
+                            <Truck size={13} /> Confirm Collected
                           </button>
                         )}
                       </div>
@@ -1133,76 +1118,75 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
           )}
 
           {/* Marketplace Card Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '20px' }}>
-            {listings
-              .filter((l) => l.status === 'AVAILABLE' && l.remaining_claimable_quantity > 0)
-              .map((listing) => (
-                <div
-                  key={listing.id}
-                  className="card"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    padding: '20px',
-                    position: 'relative',
-                    transition: 'transform 0.15s ease',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                    <span className="badge badge-secondary">{listing.category_name}</span>
-                    <span
-                      style={{
-                        fontSize: '0.6875rem',
-                        fontWeight: 700,
-                        padding: '2px 8px',
-                        borderRadius: '4px',
-                        background: listing.storage_requirement === 'REFRIGERATED' ? '#DBEAFE' : '#F3F4F6',
-                        color: listing.storage_requirement === 'REFRIGERATED' ? '#1E40AF' : '#374151',
-                      }}
-                    >
-                      {listing.storage_requirement}
-                    </span>
+          {loading ? (
+            <div className="grid-cols-3" aria-busy="true">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="skeleton-card" style={{ minHeight: '220px' }}>
+                  <div className="skeleton skeleton-line" style={{ width: '40%' }} />
+                  <div className="skeleton skeleton-title" style={{ width: '75%' }} />
+                  <div className="skeleton skeleton-line" style={{ width: '55%' }} />
+                  <div className="skeleton skeleton-line" style={{ marginTop: 'auto', height: '38px' }} />
+                </div>
+              ))}
+            </div>
+          ) : availableMarketplaceListings.length === 0 ? (
+            <div className="card">
+              <div className="empty-state">
+                <div className="empty-state-icon">
+                  <HeartHandshake size={24} />
+                </div>
+                <div className="empty-state-title">No available surplus donations right now</div>
+                <p className="empty-state-desc">
+                  Check back soon or adjust your storage filter to browse rescue batches.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '18px' }}>
+              {availableMarketplaceListings.map((listing) => (
+                <div key={listing.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span className="chip chip-slate">{listing.category_name}</span>
+                    <span className={getStorageChip(listing.storage_requirement)}>{listing.storage_requirement}</span>
                   </div>
 
-                  <h3 style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--gray-900)', marginBottom: '4px' }}>
+                  <h3 className="card-title" style={{ fontSize: '1.05rem' }}>
                     {listing.title || listing.product_name}
                   </h3>
 
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', margin: '8px 0' }}>
-                    <span style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--primary)' }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                    <span className="kpi-value" style={{ fontSize: '1.65rem', color: 'var(--primary)' }}>
                       {listing.remaining_claimable_quantity}
                     </span>
-                    <span style={{ fontSize: '0.875rem', color: 'var(--gray-600)' }}>{listing.unit} available</span>
+                    <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{listing.unit} available</span>
                   </div>
 
-                  {/* Urgency & Expiry */}
                   <div
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: '6px',
-                      fontSize: '0.8125rem',
-                      color: listing.days_to_expiry <= 1 ? '#EF4444' : 'var(--gray-600)',
-                      marginBottom: '12px',
+                      fontSize: '0.8rem',
+                      fontWeight: 500,
+                      color: listing.days_to_expiry <= 1 ? 'var(--danger)' : 'var(--text-secondary)',
                     }}
                   >
-                    <Clock size={16} />
+                    <Clock size={15} />
                     <span>
                       {listing.days_to_expiry <= 0
-                        ? 'Expires Today - Urgent Pickup!'
-                        : `Expires in ${listing.days_to_expiry.toFixed(0)} days (${listing.expiry_date})`}
+                        ? 'Expires today · Urgent pickup'
+                        : `Expires in ${Number(listing.days_to_expiry || 0).toFixed(0)} days (${listing.expiry_date})`}
                     </span>
                   </div>
 
-                  {/* Location */}
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '0.75rem', color: 'var(--gray-500)', marginBottom: '16px' }}>
-                    <MapPin size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                    <MapPin size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
                     <span>{listing.pickup_address}</span>
                   </div>
 
-                  {/* Claim Action */}
-                  <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
+                  <div style={{ marginTop: 'auto', paddingTop: '10px', borderTop: '1px solid var(--table-sep)' }}>
                     <button
+                      type="button"
                       onClick={() => {
                         setClaimingListing(listing);
                         setClaimQty(Math.min(25, listing.remaining_claimable_quantity));
@@ -1215,112 +1199,98 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   </div>
                 </div>
               ))}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* --------------------------------------------------------------------- */}
-      {/* MODAL 1: EXPLAINABLE NGO MATCHING RECOMMENDATIONS */}
-      {/* --------------------------------------------------------------------- */}
+      {/* ------------------------------------------------------------------- */}
+      {/* MODAL 1: EXPLAINABLE NGO MATCHING RECOMMENDATIONS                   */}
+      {/* ------------------------------------------------------------------- */}
       {matchingListing && (
-        <div className="modal-backdrop" style={{ zIndex: 100 }}>
-          <div className="modal-dialog" style={{ maxWidth: '720px', width: '90%' }}>
-            <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Award size={22} color="#D97706" />
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>
-                  NGO Matches for "{matchingListing.title || matchingListing.product_name}"
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-matches-title">
+          <div className="modal-dialog" style={{ maxWidth: '720px' }}>
+            <div className="modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div className="icon-square icon-square-sm icon-orange">
+                  <Award size={18} />
+                </div>
+                <h2 id="modal-matches-title" className="modal-title">
+                  NGO Matches for &ldquo;{matchingListing.title || matchingListing.product_name}&rdquo;
                 </h2>
               </div>
-              <button
-                onClick={() => setMatchingListing(null)}
-                style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }}
-              >
-                ✕
+              <button type="button" className="icon-btn icon-btn-sm" aria-label="Close modal" onClick={() => setMatchingListing(null)}>
+                <X size={16} />
               </button>
             </div>
 
-            <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto', padding: '20px' }}>
-              <div style={{ background: '#F8FAFC', padding: '12px 16px', borderRadius: '8px', marginBottom: '16px' }}>
-                <div style={{ fontSize: '0.8125rem', color: 'var(--gray-600)' }}>
-                  Batch Quantity: <strong>{matchingListing.quantity} {matchingListing.unit}</strong> • Storage: <strong>{matchingListing.storage_requirement}</strong> • Shelf Life: <strong>{matchingListing.days_to_expiry.toFixed(0)} days</strong>
-                </div>
+            <div className="modal-body">
+              <div className="banner banner-info" style={{ marginBottom: '16px', fontSize: '0.82rem' }}>
+                Batch: <strong>{matchingListing.quantity} {matchingListing.unit}</strong> · Storage:{' '}
+                <strong>{matchingListing.storage_requirement}</strong> · Shelf Life:{' '}
+                <strong>{Number(matchingListing.days_to_expiry || 0).toFixed(0)} days</strong>
               </div>
 
               {loadingMatches ? (
-                <div style={{ padding: '40px', textAlign: 'center', color: 'var(--gray-500)' }}>
-                  Evaluating category, cold-chain storage, distance, and capacity algorithms...
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div className="skeleton skeleton-line" style={{ height: '72px' }} />
+                  <div className="skeleton skeleton-line" style={{ height: '72px' }} />
                 </div>
               ) : !matchResults || matchResults.matching_recommendations.length === 0 ? (
-                <div style={{ padding: '30px', textAlign: 'center', color: 'var(--gray-500)' }}>
-                  No compatible recipient NGOs found for this storage/category profile.
+                <div className="empty-state">
+                  <div className="empty-state-title">No compatible recipient NGOs found</div>
+                  <p className="empty-state-desc">No verified partners match this storage and category profile.</p>
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   {matchResults.matching_recommendations.map((rec, idx) => (
                     <div
                       key={rec.ngo_tenant_id}
+                      className="card"
                       style={{
-                        border: '1px solid var(--border)',
-                        borderRadius: '8px',
                         padding: '16px',
-                        background: idx === 0 ? '#F0FDF4' : '#ffffff',
+                        background: idx === 0 ? 'var(--success-bg)' : 'var(--card-bg-strong)',
+                        borderColor: idx === 0 ? 'var(--success-border)' : 'var(--card-border)',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
                         <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--gray-900)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-heading)' }}>
                               {rec.ngo_name}
                             </span>
                             {rec.is_verified && (
-                              <span
-                                style={{
-                                  fontSize: '0.6875rem',
-                                  padding: '1px 6px',
-                                  borderRadius: '9999px',
-                                  background: '#D1FAE5',
-                                  color: '#065F46',
-                                  fontWeight: 600,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '2px',
-                                }}
-                              >
+                              <span className="chip chip-green">
                                 <ShieldCheck size={12} /> Verified
                               </span>
                             )}
                           </div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', marginTop: '2px' }}>
-                            {rec.organization_type} • Max Capacity: {rec.max_capacity_units} units
+                          <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                            {rec.organization_type} · Max Capacity: {rec.max_capacity_units} units
                           </div>
                         </div>
 
-                        {/* Match Score Badge */}
                         <div style={{ textAlign: 'right' }}>
                           <div
+                            className="kpi-value"
                             style={{
-                              fontSize: '1.25rem',
-                              fontWeight: 800,
-                              color: rec.match_score >= 80 ? '#059669' : rec.match_score >= 60 ? '#D97706' : '#6B7280',
+                              fontSize: '1.35rem',
+                              color: rec.match_score >= 80 ? 'var(--success)' : rec.match_score >= 60 ? 'var(--warning)' : 'var(--text-secondary)',
                             }}
                           >
-                            {rec.match_score.toFixed(0)}%
+                            {Number(rec.match_score || 0).toFixed(0)}%
                           </div>
-                          <div style={{ fontSize: '0.6875rem', color: 'var(--gray-500)' }}>Fit Score</div>
+                          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Fit Score</div>
                         </div>
                       </div>
 
-                      {/* Transparent Match Reasons */}
-                      <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed var(--border)' }}>
-                        <div style={{ fontSize: '0.6875rem', textTransform: 'uppercase', color: 'var(--gray-400)', fontWeight: 700, marginBottom: '4px' }}>
-                          Explainable Match Factors:
+                      <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--table-sep)' }}>
+                        <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700, marginBottom: '4px' }}>
+                          Explainable Match Factors
                         </div>
-                        <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.75rem', color: 'var(--gray-700)' }}>
+                        <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.78rem', color: 'var(--text-primary)' }}>
                           {rec.match_reasons.map((reason, rIdx) => (
-                            <li key={rIdx} style={{ marginBottom: '2px' }}>
-                              {reason}
-                            </li>
+                            <li key={rIdx} style={{ marginBottom: '2px' }}>{reason}</li>
                           ))}
                         </ul>
                       </div>
@@ -1329,8 +1299,9 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                 </div>
               )}
             </div>
-            <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', padding: '16px 20px', borderTop: '1px solid var(--border)' }}>
-              <button onClick={() => setMatchingListing(null)} className="btn btn-secondary">
+
+            <div className="modal-footer">
+              <button type="button" onClick={() => setMatchingListing(null)} className="btn btn-secondary">
                 Close
               </button>
             </div>
@@ -1338,215 +1309,136 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
         </div>
       )}
 
-      {/* --------------------------------------------------------------------- */}
-      {/* MODAL 2: CLAIMS REVIEW & PHYSICAL DISPATCH (DONOR VIEW) */}
-      {/* --------------------------------------------------------------------- */}
+      {/* ------------------------------------------------------------------- */}
+      {/* MODAL 2: CLAIMS REVIEW & PHYSICAL DISPATCH (DONOR VIEW)             */}
+      {/* ------------------------------------------------------------------- */}
       {claimsListing && (
-        <div className="modal-backdrop" style={{ zIndex: 100 }}>
-          <div className="modal-dialog" style={{ maxWidth: '680px', width: '90%' }}>
-            <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>
-                Review Claims for "{claimsListing.title || claimsListing.product_name}"
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-claims-title">
+          <div className="modal-dialog" style={{ maxWidth: '680px' }}>
+            <div className="modal-header">
+              <h2 id="modal-claims-title" className="modal-title">
+                Review Claims for &ldquo;{claimsListing.title || claimsListing.product_name}&rdquo;
               </h2>
-              <button
-                onClick={() => setClaimsListing(null)}
-                style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }}
-              >
-                ✕
+              <button type="button" className="icon-btn icon-btn-sm" aria-label="Close modal" onClick={() => setClaimsListing(null)}>
+                <X size={16} />
               </button>
             </div>
 
-            <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto', padding: '20px' }}>
+            <div className="modal-body">
               {loadingClaims ? (
-                <div style={{ padding: '30px', textAlign: 'center', color: 'var(--gray-500)' }}>
-                  Loading claims...
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div className="skeleton skeleton-line" style={{ height: '72px' }} />
+                  <div className="skeleton skeleton-line" style={{ height: '72px' }} />
                 </div>
               ) : listingClaims.length === 0 ? (
-                <div style={{ padding: '30px', textAlign: 'center', color: 'var(--gray-500)' }}>
-                  No claims submitted for this listing yet.
+                <div className="empty-state">
+                  <div className="empty-state-title">No claims submitted yet</div>
+                  <p className="empty-state-desc">NGO requests for this batch will appear here for review.</p>
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   {listingClaims.map((claim) => (
-                    <div
-                      key={claim.id}
-                      style={{
-                        border: '1px solid var(--border)',
-                        borderRadius: '8px',
-                        padding: '16px',
-                        background: '#ffffff',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <div key={claim.id} className="card" style={{ padding: '16px', background: 'var(--card-bg-strong)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
                         <div>
-                          <div style={{ fontWeight: 700, fontSize: '0.9375rem', color: 'var(--gray-900)' }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.94rem', color: 'var(--text-heading)' }}>
                             {claim.ngo_name}
                           </div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>
-                            Claimed: <strong>{claim.claimed_quantity} {claim.unit}</strong> • Contact: {claim.claimed_by_user_name}
+                          <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                            Claimed: <strong>{claim.claimed_quantity} {claim.unit}</strong> · Contact: {claim.claimed_by_user_name}
                           </div>
                           {claim.pickup_time && (
-                            <div style={{ fontSize: '0.75rem', color: 'var(--gray-600)', marginTop: '2px' }}>
+                            <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
                               Requested Pickup: {new Date(claim.pickup_time).toLocaleString()}
                             </div>
                           )}
                           {claim.notes && (
-                            <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', fontStyle: 'italic', marginTop: '2px' }}>
-                              "{claim.notes}"
+                            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontStyle: 'italic', marginTop: '2px' }}>
+                              &ldquo;{claim.notes}&rdquo;
                             </div>
                           )}
                         </div>
-
-                        <span
-                          style={{
-                            fontSize: '0.75rem',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            fontWeight: 700,
-                            background:
-                              claim.status === 'APPROVED'
-                                ? '#D1FAE5'
-                                : claim.status === 'REQUESTED'
-                                ? '#FEF3C7'
-                                : claim.status === 'COMPLETED'
-                                ? '#E0E7FF'
-                                : '#FEE2E2',
-                            color:
-                              claim.status === 'APPROVED'
-                                ? '#065F46'
-                                : claim.status === 'REQUESTED'
-                                ? '#92400E'
-                                : claim.status === 'COMPLETED'
-                                ? '#3730A3'
-                                : '#991B1B',
-                          }}
-                        >
-                          {claim.status}
-                        </span>
+                        <span className={getSurplusStatusChip(claim.status)}>{claim.status}</span>
                       </div>
 
-                      {/* Logistics & Pickup Window Banner */}
                       {claim.pickup_schedule && (
-                        <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '10px 12px', borderRadius: '6px', marginTop: '10px', fontSize: '0.8125rem' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                            <span style={{ fontWeight: 600, color: 'var(--gray-900)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <Truck size={14} color="var(--primary)" />
-                              Logistics Schedule: {claim.pickup_schedule.pickup_date}
+                        <div className="banner banner-info" style={{ marginTop: '10px', flexDirection: 'column', alignItems: 'flex-start', gap: '3px', fontSize: '0.78rem' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <Truck size={14} /> Logistics Schedule: {claim.pickup_schedule.pickup_date}
                             </span>
-                            <span style={{ fontSize: '0.6875rem', fontWeight: 700, padding: '2px 6px', borderRadius: '4px', background: '#E2E8F0', color: 'var(--gray-700)' }}>
+                            <span className={getSurplusStatusChip(claim.pickup_schedule.status)}>
                               {claim.pickup_schedule.status}
                             </span>
                           </div>
-                          <div style={{ color: 'var(--gray-700)', fontSize: '0.75rem' }}>
-                            Window: {new Date(claim.pickup_schedule.pickup_start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {new Date(claim.pickup_schedule.pickup_end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          <div>
+                            Window: {new Date(claim.pickup_schedule.pickup_start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} – {new Date(claim.pickup_schedule.pickup_end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </div>
                           {claim.pickup_schedule.driver_name && (
-                            <div style={{ color: 'var(--gray-600)', fontSize: '0.75rem', marginTop: '2px' }}>
-                              Driver: {claim.pickup_schedule.driver_name} ({claim.pickup_schedule.driver_phone || 'No phone'}) • {claim.pickup_schedule.vehicle_type || 'Vehicle'}
+                            <div>
+                              Driver: {claim.pickup_schedule.driver_name} ({claim.pickup_schedule.driver_phone || 'No phone'}) · {claim.pickup_schedule.vehicle_type || 'Vehicle'}
                             </div>
                           )}
                           {claim.pickup_schedule.rescheduled_count > 0 && (
-                            <div style={{ color: '#D97706', fontSize: '0.75rem', marginTop: '2px' }}>
-                              ↻ Rescheduled ({claim.pickup_schedule.rescheduled_count}x): {claim.pickup_schedule.rescheduled_reason}
+                            <div style={{ color: 'var(--warning)', fontWeight: 600 }}>
+                              Rescheduled ({claim.pickup_schedule.rescheduled_count}x): {claim.pickup_schedule.rescheduled_reason}
                             </div>
                           )}
                           {claim.pickup_schedule.cancellation_reason && (
-                            <div style={{ color: '#DC2626', fontSize: '0.75rem', marginTop: '2px' }}>
+                            <div style={{ color: 'var(--danger)', fontWeight: 600 }}>
                               Alert: {claim.pickup_schedule.cancellation_reason}
                             </div>
                           )}
                         </div>
                       )}
 
-                      {/* Action Triggers */}
-                      <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '8px' }}>
+                      <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--table-sep)', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '8px' }}>
                         {claim.status === 'REQUESTED' && (
                           <>
-                            <button
-                              onClick={() => handleReviewClaim(claim.id, 'APPROVE')}
-                              className="btn btn-primary"
-                              style={{ fontSize: '0.75rem', padding: '4px 10px', display: 'flex', alignItems: 'center', gap: '4px' }}
-                            >
+                            <button type="button" onClick={() => handleReviewClaim(claim.id, 'APPROVE')} className="btn btn-primary btn-sm">
                               <Check size={14} /> Approve Reservation
                             </button>
-                            <button
-                              onClick={() => setRejectingClaimId(claim.id)}
-                              className="btn btn-secondary"
-                              style={{ fontSize: '0.75rem', padding: '4px 10px', color: '#EF4444' }}
-                            >
+                            <button type="button" onClick={() => setRejectingClaimId(claim.id)} className="btn btn-danger btn-sm">
                               Decline
                             </button>
                           </>
                         )}
-
-                        {/* If approved without schedule, donor can propose window */}
                         {!claim.pickup_schedule && (claim.status === 'APPROVED' || claim.status === 'ACCEPTED') && (
-                          <button
-                            onClick={() => handleOpenSchedule(claim)}
-                            className="btn btn-secondary"
-                            style={{ fontSize: '0.75rem', padding: '4px 10px', display: 'flex', alignItems: 'center', gap: '4px' }}
-                          >
+                          <button type="button" onClick={() => handleOpenSchedule(claim)} className="btn btn-secondary btn-sm">
                             <Calendar size={14} /> Schedule Pickup Window
                           </button>
                         )}
-
-                        {/* If schedule exists and is scheduled/rescheduled, donor can mark ready or missed */}
                         {claim.pickup_schedule && (claim.pickup_schedule.status === 'SCHEDULED' || claim.pickup_schedule.status === 'RESCHEDULED') && (
                           <>
-                            <button
-                              onClick={() => handleMarkReady(claim.id)}
-                              className="btn btn-primary"
-                              style={{ fontSize: '0.75rem', padding: '4px 10px', background: '#0284C7', display: 'flex', alignItems: 'center', gap: '4px' }}
-                            >
-                              <Package size={14} /> Mark Ready for Collection
+                            <button type="button" onClick={() => handleMarkReady(claim.id)} className="btn btn-primary btn-sm">
+                              <Package size={14} /> Mark Ready
                             </button>
-                            <button
-                              onClick={() => handleMarkMissed(claim.id)}
-                              className="btn btn-secondary"
-                              style={{ fontSize: '0.75rem', padding: '4px 10px', color: '#DC2626' }}
-                            >
+                            <button type="button" onClick={() => handleMarkMissed(claim.id)} className="btn btn-danger btn-sm">
                               Flag Missed
                             </button>
                           </>
                         )}
-
-                        {/* Handover confirmation button */}
                         {(claim.status === 'APPROVED' || claim.status === 'READY_FOR_PICKUP' || claim.status === 'PICKED_UP' || claim.pickup_schedule?.status === 'READY_FOR_COLLECTION' || claim.pickup_schedule?.status === 'COLLECTED') && claim.status !== 'COMPLETED' && (
-                          <button
-                            onClick={() => handleCompleteHandover(claim.id)}
-                            className="btn btn-primary"
-                            style={{ fontSize: '0.75rem', padding: '6px 12px', background: '#059669', display: 'flex', alignItems: 'center', gap: '6px' }}
-                          >
-                            <Truck size={14} />
-                            <span>Confirm Handover & Deduct Stock</span>
+                          <button type="button" onClick={() => handleCompleteHandover(claim.id)} className="btn btn-primary btn-sm">
+                            <Truck size={14} /> Confirm Handover &amp; Deduct Stock
                           </button>
                         )}
                       </div>
 
-                      {/* Rejection input box */}
                       {rejectingClaimId === claim.id && (
-                        <div style={{ marginTop: '10px', background: '#FEF2F2', padding: '8px', borderRadius: '6px' }}>
+                        <div className="banner banner-danger" style={{ marginTop: '10px', flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
                           <input
                             type="text"
                             placeholder="Reason for declining..."
                             value={rejectionReason}
                             onChange={(e) => setRejectionReason(e.target.value)}
                             className="form-input"
-                            style={{ fontSize: '0.75rem', marginBottom: '6px' }}
                           />
                           <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-                            <button
-                              onClick={() => setRejectingClaimId(null)}
-                              className="btn btn-secondary"
-                              style={{ fontSize: '0.75rem', padding: '2px 8px' }}
-                            >
+                            <button type="button" onClick={() => setRejectingClaimId(null)} className="btn btn-secondary btn-sm">
                               Cancel
                             </button>
-                            <button
-                              onClick={() => handleReviewClaim(claim.id, 'REJECT')}
-                              className="btn btn-primary"
-                              style={{ fontSize: '0.75rem', padding: '2px 8px', background: '#DC2626' }}
-                            >
+                            <button type="button" onClick={() => handleReviewClaim(claim.id, 'REJECT')} className="btn btn-danger btn-sm">
                               Confirm Rejection
                             </button>
                           </div>
@@ -1558,8 +1450,8 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
               )}
             </div>
 
-            <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', padding: '16px 20px', borderTop: '1px solid var(--border)' }}>
-              <button onClick={() => setClaimsListing(null)} className="btn btn-secondary">
+            <div className="modal-footer">
+              <button type="button" onClick={() => setClaimsListing(null)} className="btn btn-secondary">
                 Close
               </button>
             </div>
@@ -1567,27 +1459,28 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
         </div>
       )}
 
-      {/* --------------------------------------------------------------------- */}
-      {/* MODAL 3: NGO CLAIM SUBMISSION FORM */}
-      {/* --------------------------------------------------------------------- */}
+      {/* ------------------------------------------------------------------- */}
+      {/* MODAL 3: NGO CLAIM SUBMISSION FORM                                  */}
+      {/* ------------------------------------------------------------------- */}
       {claimingListing && (
-        <div className="modal-backdrop" style={{ zIndex: 100 }}>
-          <div className="modal-dialog" style={{ maxWidth: '520px', width: '90%' }}>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-claim-submit-title">
+          <div className="modal-dialog" style={{ maxWidth: '520px' }}>
             <form onSubmit={handleSubmitClaim}>
               <div className="modal-header">
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>
-                  Claim Food Donation
-                </h2>
+                <h2 id="modal-claim-submit-title" className="modal-title">Claim Food Donation</h2>
+                <button type="button" className="icon-btn icon-btn-sm" aria-label="Close modal" onClick={() => setClaimingListing(null)}>
+                  <X size={16} />
+                </button>
               </div>
-              <div className="modal-body" style={{ padding: '20px' }}>
-                <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '6px', marginBottom: '16px' }}>
+              <div className="modal-body">
+                <div className="banner banner-info" style={{ marginBottom: '16px', flexDirection: 'column', alignItems: 'flex-start', gap: '2px' }}>
                   <div style={{ fontWeight: 600 }}>{claimingListing.title || claimingListing.product_name}</div>
-                  <div style={{ fontSize: '0.8125rem', color: 'var(--gray-600)', marginTop: '2px' }}>
+                  <div style={{ fontSize: '0.8rem' }}>
                     Max claimable: <strong>{claimingListing.remaining_claimable_quantity} {claimingListing.unit}</strong>
                   </div>
                 </div>
 
-                <div style={{ marginBottom: '16px' }}>
+                <div className="form-group">
                   <label className="form-label">Quantity to Rescue ({claimingListing.unit}) *</label>
                   <input
                     type="number"
@@ -1601,7 +1494,7 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   />
                 </div>
 
-                <div style={{ marginBottom: '16px' }}>
+                <div className="form-group">
                   <label className="form-label">Estimated Collection Time</label>
                   <input
                     type="datetime-local"
@@ -1611,18 +1504,18 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   />
                 </div>
 
-                <div style={{ marginBottom: '16px' }}>
+                <div className="form-group">
                   <label className="form-label">Notes for Food Business Donor</label>
                   <textarea
                     rows={2}
-                    placeholder="e.g. Bringing refrigerated van; distributing to homeless shelter tonight."
+                    placeholder="e.g. Bringing refrigerated van; distributing to shelter tonight."
                     value={claimNotes}
                     onChange={(e) => setClaimNotes(e.target.value)}
-                    className="form-input"
+                    className="form-textarea"
                   />
                 </div>
               </div>
-              <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '16px 20px', borderTop: '1px solid var(--border)' }}>
+              <div className="modal-footer">
                 <button type="button" onClick={() => setClaimingListing(null)} className="btn btn-secondary">
                   Cancel
                 </button>
@@ -1635,26 +1528,28 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
         </div>
       )}
 
-      {/* --------------------------------------------------------------------- */}
-      {/* MODAL 4: CREATE SURPLUS LISTING (DONOR VIEW) */}
-      {/* --------------------------------------------------------------------- */}
+      {/* ------------------------------------------------------------------- */}
+      {/* MODAL 4: CREATE SURPLUS LISTING (DONOR VIEW)                        */}
+      {/* ------------------------------------------------------------------- */}
       {showCreateModal && (
-        <div className="modal-backdrop" style={{ zIndex: 100 }}>
-          <div className="modal-dialog" style={{ maxWidth: '600px', width: '90%' }}>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-create-listing-title">
+          <div className="modal-dialog" style={{ maxWidth: '600px' }}>
             <form onSubmit={handleCreateListing}>
               <div className="modal-header">
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>
-                  Create Surplus Food Listing
-                </h2>
+                <h2 id="modal-create-listing-title" className="modal-title">Create Surplus Food Listing</h2>
+                <button type="button" className="icon-btn icon-btn-sm" aria-label="Close modal" onClick={() => setShowCreateModal(false)}>
+                  <X size={16} />
+                </button>
               </div>
-              <div className="modal-body" style={{ padding: '20px' }}>
+              <div className="modal-body">
                 {createError && (
-                  <div style={{ background: '#FEF2F2', color: '#991B1B', padding: '10px 14px', borderRadius: '6px', fontSize: '0.8125rem', marginBottom: '16px' }}>
-                    {createError}
+                  <div className="banner banner-danger" style={{ marginBottom: '14px' }} role="alert">
+                    <AlertTriangle size={16} />
+                    <span>{createError}</span>
                   </div>
                 )}
 
-                <div style={{ marginBottom: '16px' }}>
+                <div className="form-group">
                   <label className="form-label">Select Inventory Item *</label>
                   <select
                     value={selectedItemId}
@@ -1672,19 +1567,20 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                     <option value="">-- Choose inventory item --</option>
                     {inventoryItems.map((item) => (
                       <option key={item.id} value={item.id}>
-                        {item.name} ({item.current_quantity} {item.unit} on hand • Expires: {item.expiry_date})
+                        {item.name} ({item.current_quantity} {item.unit} on hand · Expires: {item.expiry_date})
                       </option>
                     ))}
                   </select>
                 </div>
 
                 {selectedItemData && (
-                  <div style={{ background: '#F8FAFC', padding: '10px 14px', borderRadius: '6px', fontSize: '0.8125rem', marginBottom: '16px' }}>
-                    Available On-Hand: <strong>{selectedItemData.current_quantity} {selectedItemData.unit}</strong> • Storage: <strong>{selectedItemData.storage_requirement}</strong> • Expiry: <strong>{selectedItemData.expiry_date}</strong>
+                  <div className="banner banner-info" style={{ marginBottom: '14px', fontSize: '0.8rem' }}>
+                    Available On-Hand: <strong>{selectedItemData.current_quantity} {selectedItemData.unit}</strong> · Storage:{' '}
+                    <strong>{selectedItemData.storage_requirement}</strong> · Expiry: <strong>{selectedItemData.expiry_date}</strong>
                   </div>
                 )}
 
-                <div style={{ marginBottom: '16px' }}>
+                <div className="form-group">
                   <label className="form-label">Listing Title</label>
                   <input
                     type="text"
@@ -1695,8 +1591,8 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
-                  <div>
+                <div className="grid-cols-2" style={{ marginBottom: '14px' }}>
+                  <div className="form-group">
                     <label className="form-label">Quantity to Earmark *</label>
                     <input
                       type="number"
@@ -1708,7 +1604,7 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                       required
                     />
                   </div>
-                  <div>
+                  <div className="form-group">
                     <label className="form-label">Available Until *</label>
                     <input
                       type="datetime-local"
@@ -1720,7 +1616,7 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   </div>
                 </div>
 
-                <div style={{ marginBottom: '16px' }}>
+                <div className="form-group">
                   <label className="form-label">Pickup Address *</label>
                   <input
                     type="text"
@@ -1731,18 +1627,18 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   />
                 </div>
 
-                <div style={{ marginBottom: '16px' }}>
+                <div className="form-group">
                   <label className="form-label">Pickup Instructions</label>
                   <textarea
                     rows={2}
                     value={pickupInstructions}
                     onChange={(e) => setPickupInstructions(e.target.value)}
-                    className="form-input"
+                    className="form-textarea"
                   />
                 </div>
               </div>
 
-              <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '16px 20px', borderTop: '1px solid var(--border)' }}>
+              <div className="modal-footer">
                 <button type="button" onClick={() => setShowCreateModal(false)} className="btn btn-secondary">
                   Cancel
                 </button>
@@ -1755,21 +1651,22 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
         </div>
       )}
 
-      {/* --------------------------------------------------------------------- */}
-      {/* MODAL 5: NGO OPERATIONAL CAPABILITIES PROFILE */}
-      {/* --------------------------------------------------------------------- */}
+      {/* ------------------------------------------------------------------- */}
+      {/* MODAL 5: NGO OPERATIONAL CAPABILITIES PROFILE                       */}
+      {/* ------------------------------------------------------------------- */}
       {showProfileModal && ngoProfile && (
-        <div className="modal-backdrop" style={{ zIndex: 100 }}>
-          <div className="modal-dialog" style={{ maxWidth: '640px', width: '90%' }}>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-profile-title">
+          <div className="modal-dialog" style={{ maxWidth: '640px' }}>
             <form onSubmit={handleSaveNgoProfile}>
               <div className="modal-header">
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>
-                  NGO Operational Rescue Capabilities
-                </h2>
+                <h2 id="modal-profile-title" className="modal-title">NGO Operational Rescue Capabilities</h2>
+                <button type="button" className="icon-btn icon-btn-sm" aria-label="Close modal" onClick={() => setShowProfileModal(false)}>
+                  <X size={16} />
+                </button>
               </div>
-              <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto', padding: '20px' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
-                  <div>
+              <div className="modal-body">
+                <div className="grid-cols-2" style={{ marginBottom: '14px' }}>
+                  <div className="form-group">
                     <label className="form-label">Contact Person</label>
                     <input
                       type="text"
@@ -1779,7 +1676,7 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                       required
                     />
                   </div>
-                  <div>
+                  <div className="form-group">
                     <label className="form-label">Contact Phone</label>
                     <input
                       type="text"
@@ -1791,7 +1688,7 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   </div>
                 </div>
 
-                <div style={{ marginBottom: '16px' }}>
+                <div className="form-group">
                   <label className="form-label">Operating Address</label>
                   <input
                     type="text"
@@ -1802,8 +1699,8 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
-                  <div>
+                <div className="grid-cols-2" style={{ marginBottom: '14px' }}>
+                  <div className="form-group">
                     <label className="form-label">Max Single Batch Capacity (units)</label>
                     <input
                       type="number"
@@ -1813,7 +1710,7 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                       required
                     />
                   </div>
-                  <div>
+                  <div className="form-group">
                     <label className="form-label">Service Radius (km)</label>
                     <input
                       type="number"
@@ -1825,13 +1722,13 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   </div>
                 </div>
 
-                <div style={{ marginBottom: '16px' }}>
+                <div className="form-group">
                   <label className="form-label">Storage Capabilities (Cold-Chain)</label>
-                  <div style={{ display: 'flex', gap: '12px', marginTop: '6px' }}>
+                  <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '6px' }}>
                     {['AMBIENT', 'REFRIGERATED', 'FROZEN'].map((fac) => {
                       const isChecked = ngoProfile.storage_facilities.includes(fac);
                       return (
-                        <label key={fac} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8125rem' }}>
+                        <label key={fac} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', color: 'var(--text-primary)' }}>
                           <input
                             type="checkbox"
                             checked={isChecked}
@@ -1849,12 +1746,12 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   </div>
                 </div>
 
-                <div style={{ marginBottom: '16px' }}>
+                <div className="form-group">
                   <label className="form-label">Accepted Food Categories</label>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', marginBottom: '6px' }}>
+                  <div className="form-hint" style={{ marginBottom: '6px' }}>
                     Current: {ngoProfile.accepted_categories.join(', ')}
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  <div className="filter-pills">
                     {['ALL', 'Bakery', 'Dairy', 'Produce', 'Meat', 'Pantry'].map((cat) => {
                       const active = ngoProfile.accepted_categories.includes(cat);
                       return (
@@ -1872,8 +1769,7 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                             }
                             setNgoProfile({ ...ngoProfile, accepted_categories: next });
                           }}
-                          className={`btn ${active ? 'btn-primary' : 'btn-secondary'}`}
-                          style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                          className={`filter-pill ${active ? 'active' : ''}`}
                         >
                           {cat}
                         </button>
@@ -1883,7 +1779,7 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                 </div>
               </div>
 
-              <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '16px 20px', borderTop: '1px solid var(--border)' }}>
+              <div className="modal-footer">
                 <button type="button" onClick={() => setShowProfileModal(false)} className="btn btn-secondary">
                   Cancel
                 </button>
@@ -1896,74 +1792,47 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
         </div>
       )}
 
-      {/* --------------------------------------------------------------------- */}
-      {/* MODAL 6: SCHEDULE PICKUP LOGISTICS (Phase 2) */}
-      {/* --------------------------------------------------------------------- */}
+      {/* ------------------------------------------------------------------- */}
+      {/* MODAL 6: SCHEDULE PICKUP LOGISTICS (Phase 2)                        */}
+      {/* ------------------------------------------------------------------- */}
       {schedulingClaim && (
-        <div className="modal-backdrop" style={{ zIndex: 110 }}>
-          <div className="modal-dialog" style={{ maxWidth: '580px', width: '90%' }}>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-sched-title" style={{ zIndex: 110 }}>
+          <div className="modal-dialog" style={{ maxWidth: '580px' }}>
             <form onSubmit={handleSaveSchedule}>
-              <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Calendar size={20} color="var(--primary)" />
-                  Schedule Pickup Logistics
+              <div className="modal-header">
+                <h2 id="modal-sched-title" className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Calendar size={18} color="var(--primary)" /> Schedule Pickup Logistics
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => setSchedulingClaim(null)}
-                  style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }}
-                >
-                  ✕
+                <button type="button" className="icon-btn icon-btn-sm" aria-label="Close modal" onClick={() => setSchedulingClaim(null)}>
+                  <X size={16} />
                 </button>
               </div>
 
-              <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto', padding: '20px' }}>
-                <div style={{ background: '#F8FAFC', padding: '10px 14px', borderRadius: '6px', marginBottom: '16px', fontSize: '0.8125rem' }}>
+              <div className="modal-body">
+                <div className="banner banner-info" style={{ marginBottom: '14px', fontSize: '0.82rem' }}>
                   Rescuing: <strong>{schedulingClaim.claimed_quantity} {schedulingClaim.unit}</strong> of <em>{schedulingClaim.listing_title}</em>
                 </div>
 
-                <div style={{ marginBottom: '14px' }}>
+                <div className="form-group">
                   <label className="form-label">Pickup Date *</label>
-                  <input
-                    type="date"
-                    value={schedDate}
-                    onChange={(e) => setSchedDate(e.target.value)}
-                    className="form-input"
-                    required
-                  />
+                  <input type="date" value={schedDate} onChange={(e) => setSchedDate(e.target.value)} className="form-input" required />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
-                  <div>
+                <div className="grid-cols-2" style={{ marginBottom: '14px' }}>
+                  <div className="form-group">
                     <label className="form-label">Window Start *</label>
-                    <input
-                      type="datetime-local"
-                      value={schedStartTime}
-                      onChange={(e) => setSchedStartTime(e.target.value)}
-                      className="form-input"
-                      required
-                    />
+                    <input type="datetime-local" value={schedStartTime} onChange={(e) => setSchedStartTime(e.target.value)} className="form-input" required />
                   </div>
-                  <div>
+                  <div className="form-group">
                     <label className="form-label">Window End *</label>
-                    <input
-                      type="datetime-local"
-                      value={schedEndTime}
-                      onChange={(e) => setSchedEndTime(e.target.value)}
-                      className="form-input"
-                      required
-                    />
+                    <input type="datetime-local" value={schedEndTime} onChange={(e) => setSchedEndTime(e.target.value)} className="form-input" required />
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
-                  <div>
+                <div className="grid-cols-2" style={{ marginBottom: '14px' }}>
+                  <div className="form-group">
                     <label className="form-label">Vehicle Type</label>
-                    <select
-                      value={schedVehicleType}
-                      onChange={(e) => setSchedVehicleType(e.target.value)}
-                      className="form-select"
-                    >
+                    <select value={schedVehicleType} onChange={(e) => setSchedVehicleType(e.target.value)} className="form-select">
                       <option value="VAN">Cargo Van</option>
                       <option value="REFRIGERATED_TRUCK">Refrigerated Truck (Cold-Chain)</option>
                       <option value="CAR">Personal Car / Hatchback</option>
@@ -1971,54 +1840,30 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                       <option value="OTHER">Other Logistics</option>
                     </select>
                   </div>
-                  <div>
+                  <div className="form-group">
                     <label className="form-label">Driver / Volunteer Name</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Alex Volunteer"
-                      value={schedDriverName}
-                      onChange={(e) => setSchedDriverName(e.target.value)}
-                      className="form-input"
-                    />
+                    <input type="text" placeholder="e.g. Alex Volunteer" value={schedDriverName} onChange={(e) => setSchedDriverName(e.target.value)} className="form-input" />
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
-                  <div>
+                <div className="grid-cols-2" style={{ marginBottom: '14px' }}>
+                  <div className="form-group">
                     <label className="form-label">Driver Phone</label>
-                    <input
-                      type="tel"
-                      placeholder="+1-555-0100"
-                      value={schedDriverPhone}
-                      onChange={(e) => setSchedDriverPhone(e.target.value)}
-                      className="form-input"
-                    />
+                    <input type="tel" placeholder="+1-555-0100" value={schedDriverPhone} onChange={(e) => setSchedDriverPhone(e.target.value)} className="form-input" />
                   </div>
-                  <div>
+                  <div className="form-group">
                     <label className="form-label">Pickup Location</label>
-                    <input
-                      type="text"
-                      value={schedLocation}
-                      onChange={(e) => setSchedLocation(e.target.value)}
-                      className="form-input"
-                      required
-                    />
+                    <input type="text" value={schedLocation} onChange={(e) => setSchedLocation(e.target.value)} className="form-input" required />
                   </div>
                 </div>
 
-                <div style={{ marginBottom: '14px' }}>
+                <div className="form-group">
                   <label className="form-label">Special Handling / Instructions</label>
-                  <textarea
-                    rows={2}
-                    placeholder="e.g. ring back dock bell, bring coolers"
-                    value={schedInstructions}
-                    onChange={(e) => setSchedInstructions(e.target.value)}
-                    className="form-input"
-                  />
+                  <textarea rows={2} placeholder="e.g. ring back dock bell, bring coolers" value={schedInstructions} onChange={(e) => setSchedInstructions(e.target.value)} className="form-textarea" />
                 </div>
               </div>
 
-              <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '16px 20px', borderTop: '1px solid var(--border)' }}>
+              <div className="modal-footer">
                 <button type="button" onClick={() => setSchedulingClaim(null)} className="btn btn-secondary">
                   Cancel
                 </button>
@@ -2031,63 +1876,40 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
         </div>
       )}
 
-      {/* --------------------------------------------------------------------- */}
-      {/* MODAL 7: RESCHEDULE PICKUP (Phase 2) */}
-      {/* --------------------------------------------------------------------- */}
+      {/* ------------------------------------------------------------------- */}
+      {/* MODAL 7: RESCHEDULE PICKUP (Phase 2)                                */}
+      {/* ------------------------------------------------------------------- */}
       {reschedulingClaim && (
-        <div className="modal-backdrop" style={{ zIndex: 110 }}>
-          <div className="modal-dialog" style={{ maxWidth: '540px', width: '90%' }}>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-resched-title" style={{ zIndex: 110 }}>
+          <div className="modal-dialog" style={{ maxWidth: '540px' }}>
             <form onSubmit={handleSaveReschedule}>
-              <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <RefreshCw size={20} color="var(--primary)" />
-                  Reschedule Pickup Window
+              <div className="modal-header">
+                <h2 id="modal-resched-title" className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <RefreshCw size={18} color="var(--primary)" /> Reschedule Pickup Window
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => setReschedulingClaim(null)}
-                  style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }}
-                >
-                  ✕
+                <button type="button" className="icon-btn icon-btn-sm" aria-label="Close modal" onClick={() => setReschedulingClaim(null)}>
+                  <X size={16} />
                 </button>
               </div>
 
-              <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto', padding: '20px' }}>
-                <div style={{ marginBottom: '14px' }}>
+              <div className="modal-body">
+                <div className="form-group">
                   <label className="form-label">New Pickup Date *</label>
-                  <input
-                    type="date"
-                    value={schedDate}
-                    onChange={(e) => setSchedDate(e.target.value)}
-                    className="form-input"
-                    required
-                  />
+                  <input type="date" value={schedDate} onChange={(e) => setSchedDate(e.target.value)} className="form-input" required />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
-                  <div>
+                <div className="grid-cols-2" style={{ marginBottom: '14px' }}>
+                  <div className="form-group">
                     <label className="form-label">New Window Start *</label>
-                    <input
-                      type="datetime-local"
-                      value={schedStartTime}
-                      onChange={(e) => setSchedStartTime(e.target.value)}
-                      className="form-input"
-                      required
-                    />
+                    <input type="datetime-local" value={schedStartTime} onChange={(e) => setSchedStartTime(e.target.value)} className="form-input" required />
                   </div>
-                  <div>
+                  <div className="form-group">
                     <label className="form-label">New Window End *</label>
-                    <input
-                      type="datetime-local"
-                      value={schedEndTime}
-                      onChange={(e) => setSchedEndTime(e.target.value)}
-                      className="form-input"
-                      required
-                    />
+                    <input type="datetime-local" value={schedEndTime} onChange={(e) => setSchedEndTime(e.target.value)} className="form-input" required />
                   </div>
                 </div>
 
-                <div style={{ marginBottom: '14px' }}>
+                <div className="form-group">
                   <label className="form-label">Reason for Rescheduling *</label>
                   <input
                     type="text"
@@ -2099,29 +1921,19 @@ export const SurplusView: React.FC<SurplusViewProps> = ({ currentTenantId, userR
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
-                  <div>
+                <div className="grid-cols-2">
+                  <div className="form-group">
                     <label className="form-label">Driver Name</label>
-                    <input
-                      type="text"
-                      value={schedDriverName}
-                      onChange={(e) => setSchedDriverName(e.target.value)}
-                      className="form-input"
-                    />
+                    <input type="text" value={schedDriverName} onChange={(e) => setSchedDriverName(e.target.value)} className="form-input" />
                   </div>
-                  <div>
+                  <div className="form-group">
                     <label className="form-label">Driver Phone</label>
-                    <input
-                      type="tel"
-                      value={schedDriverPhone}
-                      onChange={(e) => setSchedDriverPhone(e.target.value)}
-                      className="form-input"
-                    />
+                    <input type="tel" value={schedDriverPhone} onChange={(e) => setSchedDriverPhone(e.target.value)} className="form-input" />
                   </div>
                 </div>
               </div>
 
-              <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '16px 20px', borderTop: '1px solid var(--border)' }}>
+              <div className="modal-footer">
                 <button type="button" onClick={() => setReschedulingClaim(null)} className="btn btn-secondary">
                   Cancel
                 </button>
